@@ -1,0 +1,6 @@
+[workspace]
+
+members = ["cli", "core",]
+
+# fix compiler warning
+resolver = "2"

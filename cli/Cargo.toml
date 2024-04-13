@@ -1,0 +1,22 @@
+[package]
+name = "cli"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+hashassin-core = { path = "../core" }
+anyhow = "1.0.79"
+clap = { version = "4.5.1", features = ["env", "derive", "wrap_help"] }
+crossbeam-channel = "0.5.12"
+rand = "0.8"
+hex = "0.4.3"
+md-5 = "0.10.6"
+sha2 = "0.10.8"
+sha3 = "0.10.8"
+argon2 = "0.5.3"
+ascon-hash = "0.2.0"
+dotenvy = "0.15.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.18", features = ["env-filter"] }
