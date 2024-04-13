@@ -5,6 +5,9 @@ use anyhow::Result; //rmvd anyhow
 use clap::{Parser, Subcommand};
 use commands::gen_hashes::HashOpts;
 use commands::gen_passwords::PasswordOpts;
+use commands::gen_rainbow_table::GenRainbowOpts;
+// use commands::crack::CrackOpts;
+// use commands::get_rainbow_table::GetRainbowOpts;
 use dotenvy::dotenv;
 use tracing::info;
 
@@ -20,8 +23,10 @@ struct Opts {
 enum Command {
     /// Password Generation
     GenPasswords(PasswordOpts),
-    // Hashing
+    /// Hashing
     GenHashes(HashOpts),
+    /// Generate Rainbow Table
+    GenRainbowTable(GenRainbowOpts),
 }
 
 fn main() -> Result<()> {
@@ -34,6 +39,7 @@ fn main() -> Result<()> {
         //Command::PassGen(opts) => commands::pass_gen::pass_gen(opts),
         Command::GenHashes(opts) => commands::gen_hashes::gen_hashes(opts)?,
         Command::GenPasswords(opts) => commands::gen_passwords::gen_passwords(opts)?,
+        Command::GenRainbowTable(opts) => commands::gen_rainbow_table::gen_rainbow_table(opts)?,
     }
     Ok(())
 }
