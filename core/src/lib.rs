@@ -123,47 +123,43 @@ fn gen_char() -> char {
     rand::thread_rng().gen_range(32..127) as u8 as char
 }
 
-
 // edge cases:
 // password length > hashlength
 // professors code move to libc
 
 //round was link_number in fizzbuzz
-pub fn reduction_function(hash: &[u8; 16], round: u128, password_length: u32) -> String {
+pub fn reduction_function(hash: &[u8; 16], link_number: u128, password_length: u32) -> String {
     //need radix to be the set of all printable ascii characters 32..=126
     let radix: u128 = 95;
-    let password_num = u128::from_be_bytes(*hash) + round;
-    let size_of_p: u128 = radix.pow(password_length) as u128;
-    let reduced_password_num = password_num % size_of_p;
-    info!("password numeric: {reduced_password_num}, bytes: {:?}", reduced_password_num.to_ne_bytes());
-    encode(reduced_password_num, password_length)
+    //this converts from big endian bytes - maybe change to ne
+    let password_num = u128::from_ne_bytes(*hash) + link_number;
+    // number of possible passwords
+    let size_of_p: u128 = radix.pow(password_length).into();
 
-   
+    let reduced_password_num = password_num % size_of_p;
+
+    info!(
+        "password numeric: {reduced_password_num}, bytes: {:?}",
+        reduced_password_num.to_ne_bytes()
+    );
+
+    encode(reduced_password_num, password_length, radix)
 }
 
-
-fn encode(mut num: u128, password_length: u32) -> String {
-    let charset_start = 32; // Start of printable ASCII characters
-    let charset_size = 95; // Number of printable ASCII characters
+fn encode(mut num: u128, password_length: u32, radix: u128) -> String {
+    //starts printable ascii chacters [32..=126]
+    let charset_start = 32;
 
     let mut ret = String::new();
 
     while ret.len() < password_length as usize {
-        let rem = (num % charset_size) as u8 + charset_start;
+        let rem = (num % radix) as u8 + charset_start;
         ret.push(rem as char);
-        num /= charset_size;
+        num /= radix;
     }
     //this just reverses the string, if this becomes a bottle neck try to insert in order using index and a counter or something like that
     ret.chars().rev().collect()
 }
-
-
-
-
-
-
-
-
 
 // enum errors{
 //     fileopenerr,
