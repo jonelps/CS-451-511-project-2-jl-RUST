@@ -1,15 +1,14 @@
-use anyhow::{anyhow, Context, Result}; 
+use anyhow::{anyhow, Context, Result};
 use clap::Args;
 use crossbeam_channel::{Receiver, Sender};
 use std::{
     cmp,
     fs::File,
-    io::{Read, BufRead, BufReader, BufWriter, Write}, // rmvd Read, BufRead, BufReader,
+    io::{BufRead, BufReader, BufWriter, Read, Write}, // rmvd Read, BufRead, BufReader,
     num::NonZeroUsize,
     path::PathBuf,
-    thread,
-    collections::HashMap,
     sync::Arc,
+    thread,
 };
 use tracing::info;
 // loading bar if this thing starts to take very long
@@ -18,6 +17,28 @@ use indicatif::{ProgressBar, ProgressStyle}; // ProgressState,
 // use hashassin_core::gen_password;
 // let pass = gen_password(params.0, params.1);   just set min max as password size to use this function
 use hashassin_core::{gen_password, hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
+/*
+TODO:
+still need to get this thing to work i am messing around with the crack portion and trying to get that to work
+need to make sure everything works with threads and that the threads are doing what they are supposed to
+change anything that wasn't in spec from project 1 NonZeroUsize for inputs and not swampping on min max but returning error instead
+gen_rainbow_tables needs to read from file not generate new passwords
+
+
+need to ask professor:
+if we generate a password of of n length should we be able to crack any password of n length generated
+    using the same hashing and reduction functions
+
+
+Then need to get that server working once everything else is working
+
+
+*/
+
+
+
+
+
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct CrackOpts {
@@ -49,22 +70,23 @@ pub(crate) struct CrackOpts {
 
 pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     let input_file = File::open(opts.in_path)?;
-    let rainbow_table = File::open(opts.rainbow_table)?;
-
     let mut reader = BufReader::new(input_file);
+    
+    
+    let rainbow_table = File::open(opts.rainbow_table)?;
     let table_reader = BufReader::new(rainbow_table);
-
-    let mut rainbow_table = HashMap::new();
+    let mut rainbow_table = Vec::new();
 
     for line in table_reader.lines() {
-        let line = line?;
+        let line = line?.trim().to_string();
         let parts: Vec<&str> = line.split('\t').collect();
         if parts.len() == 2 {
-            rainbow_table.insert(parts[1].to_string(), parts[0].to_string());
+            rainbow_table.push((parts[0].to_string(), parts[1].to_string()));
         }
     }
-
-
+    for (start, end) in rainbow_table.clone() {
+        println!("start: {start}, end = {end}");
+    }
 
     let total_password_space: u128 = 95u128.pow(opts.password_length.clone() as u32);
     let link_length = total_password_space / opts.num_links as u128;
@@ -74,7 +96,8 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
 
     let mut threads = vec![];
     let algo = opts.algorithm;
-    info!("Using the {algo:?} hashing algorithm");
+    //info!("Using the {algo:?} hashing algorithm");
+    
 
     let max_threads = std::usize::MAX;
     let num_threads = cmp::min(opts.threads.get(), max_threads);
@@ -84,85 +107,65 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     info!("number of threads being used = {num_threads} and max threads allowed = {max_threads}");
     let rainbow_table = Arc::new(rainbow_table);
     // spawn hashing worker threads that recieve passwords through crossbeam channel then call hash_passwords on them to hash each password using selected algorithm
+    // number of threads is the number of threads used to crack each hash
+    // this way you can give each chain a thread or close to that and walk each chain
     for _ in 0..num_threads {
         let rx_line = rx_line.clone();
         let tx_results = tx_results.clone();
         let algo_clone = algo.clone();
         //might need this atomic reference for threads to access rainbow table
         let rainbow_table = Arc::clone(&rainbow_table);
-        let num_links = opts.num_links;
+        //let num_links = opts.num_links;
         let password_length = opts.password_length;
         let thread = thread::spawn(move || -> Result<()> {
             while let Ok(hash_to_crack) = rx_line.recv() {
                 let mut current_hash = hash_to_crack.clone();
                 let mut found = false;
                 let mut final_password = String::new();
-                for link_number in 0..num_links {
-                    let reduced_text = match reduction_function(&current_hash, link_number, opts.password_length) {
-                        Ok(text) => text,
-                        Err(e) => return Err(e.context("Failed to reduce hash")),
-                    };
-                    //if reduced text match walk the chain else hash ->reduce check repeat
-                    if let Some(start_point) = rainbow_table.get(&reduced_text) {
-                        let mut possible_pass = start_point.clone();
-                        let mut possible_hash= hash_password(algo_clone.clone(), &possible_pass).context("failed to hash pass while walking the chain")?;
-
-                        for _ in 0..(num_links - link_number) {
-                            possible_pass = reduction_function(&possible_hash.into(), link_number, password_length)?;
-                            possible_hash = hash_password(algo_clone.clone(), &possible_pass).context("failed to hash pass while walking the chain")?;
+                for link_number in 0..link_length {
+                    //this is the plain_text of hash need to check over and over again
+                    //println!("{:?}", hex::encode(current_hash.clone())); 
+                    let reduced_text = reduction_function(&current_hash, link_number, opts.password_length)?;
+                    //println!("{reduced_text}"); 
+                    //let mut hash = Vec::new();
+                    for (start, end) in rainbow_table.iter() {
+                        if &reduced_text == end {
+                            for link in 0..link_length {
+                                let hash = hash_password(algo_clone.clone(), start)?;
+                                if hash == current_hash {
+                                    final_password = reduction_function(&hash, link, password_length)?;
+                                    found = true;
+                                    break;
+                                }
+                            }
                         }
-
-                        if possible_hash == current_hash {
-                            final_password = possible_pass;
-                            found = true;
+                        if found {
+                            info!("Password found: {}", final_password);
+                            tx_results.send(format!(
+                                "{}\t{}",
+                                hex::encode(&hash_to_crack),
+                                final_password
+                            ))?;
                             break;
                         }
                     }
+                    if found {
+                        break;
+                    }
                     current_hash = hash_password(algo_clone.clone(), &reduced_text)?;
-                    // Attempt to match `reduced_text` with something, or re-hash and continue
-                    //check if reduced text = to a end point in rainbowtable
-                    
                 }
-                println!("test");
-
-                if found {
-                    info!("Password found: {}", final_password);
-                    println!("Password found: {}", final_password);
-                    tx_results.send(format!("{}\t{}", hex::encode(&hash_to_crack), final_password))?;
-                } else {
-                    println!("Password not found: {}",  hex::encode(&hash_to_crack));
-                    info!("Password not found for hash: {}", hex::encode(&hash_to_crack));
-                }
-                
-                //let hash_result = hash_password(algo_clone.clone(), &password);
-
-                // match hash_result {
-                //     Ok(hash) => {
-                //         // this will print the algo(password) => hashed_password
-                //         info!("{algo_clone:?}({}) => '{hash:?}'", &password);
-                //         tx_hash.send(format!("{hash:?}\n"))?
-                //     }
-                //     Err(e) => eprintln!("Error hashing password: {:?}", e),
-                // }
             }
             Ok(())
         });
         threads.push(thread);
     }
-    // reads lines from the file and sends them to the worker threads - this is the main thread everythintg else waits for this to send lines
 
-    // reads from file, sends password string through cross beam channel to worker threads that do hashing.
-    // for line in reader {
-    //     let line = line?;
-    //     info!("sending line '{line}' to be hashed");
-    //     tx_line.send(line)?;
-    // }
     let mut buffer = vec![0u8; 16];
     //returns true if the result is ok to make sure buffer is correct size
     while reader.read_exact(&mut buffer).is_ok() {
         tx_line.send(buffer.clone())?;
     }
-    
+
     // handles printing to file or stdout<defualt> based out-path paremter
     let print_thread = thread::spawn(move || -> Result<()> {
         if let Some(out_file) = opts.out_path {
@@ -201,5 +204,4 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
             .map_err(|_e| anyhow!("Failed to join thread"))??;
     }
     Ok(())
-
 }

@@ -71,13 +71,14 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
 
     let algo = HashAlgo::Md5;
 
-    for round in 0..opts.num_links {
+    for _ in 0..opts.num_links {
         //need to replace this gen_passwords with a file read buffer of some sort
         let start_pass = gen_password(opts.password_length.clone(), opts.password_length.clone()); // Generate a new starting password for each link
         let mut current_pass = start_pass.clone();
 
         // Process the link
-        for _ in 0..link_length {
+        //moved round here
+        for round in 0..link_length {
             //hash plaintext password
 
             //gotta finalize implementation and then move things that can be used in crack to lib.rs
@@ -88,7 +89,7 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
             let mut hash_array = vec![0u8; 16]; // Assume using MD5
             hash_array.copy_from_slice(&hash_result);
 
-            current_pass = match reduction_function(&hash_array, round, opts.password_length){
+            current_pass = match reduction_function(&hash_array, round, opts.password_length) {
                 Ok(text) => text,
                 Err(e) => return Err(e.context("Failed to reduce hash")),
             };

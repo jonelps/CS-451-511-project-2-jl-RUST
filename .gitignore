@@ -1,1 +1,4 @@
 /target
+.env
+.gitignore
+/test_scripts
