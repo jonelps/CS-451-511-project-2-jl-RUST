@@ -1,9 +1,9 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 use anyhow::{anyhow, Result};
-use argon2::{
-    password_hash::{rand_core::OsRng, PasswordHasher, SaltString},
-    Argon2,
-};
+// use argon2::{
+//     password_hash::{rand_core::OsRng, PasswordHasher, SaltString},
+//     Argon2,
+// };
 use tracing::info;
 //do pub use then can call it using hashassin_core::Md5 in cli
 use ascon_hash::AsconHash;
@@ -13,9 +13,12 @@ use rand::Rng;
 use sha2::{Digest, Sha256, Sha512};
 use sha3::{Sha3_256, Sha3_512};
 
+//for converting vec to byte array
+use std::convert::TryInto;
+
 #[derive(ValueEnum, Debug, Clone)]
 pub enum HashAlgo {
-    Argon2,
+    //Argon2,
     Sha256,
     Sha512,
     Sha3_256,
@@ -26,72 +29,71 @@ pub enum HashAlgo {
 
 /// Algorithms to choose from: argon2, ascon, sha3-512, sha3-256, sha512, sha256, md5.
 /// Takes a password string and converts it to hash using selected algorithm. Returns the hashed password as a String.
-pub fn hash_password(algo: HashAlgo, password: &str) -> Result<String> {
-    let password_hash: String = match algo {
-        HashAlgo::Argon2 => {
-            //https://docs.rs/argon2/latest/argon2/
-            // create salt
-            let salt = SaltString::generate(&mut OsRng);
-            // Argon2 with default params (Argon2id v19)
-            let argon2 = Argon2::default();
-            //hash_password wants bytes
-            let password_bytes = password.as_bytes();
-            // Hash password to PHC string ($argon2id$v=19$...) ... doesn't look like normal hash
-            argon2
-                .hash_password(password_bytes, &salt)
-                //converts any error caused by hash_passwords into an anyhow::Error
-                .map_err(|_| anyhow!("Argon2 hash error"))?
-                .to_string()
-        }
+pub fn hash_password(algo: HashAlgo, password: &str) -> Result<Vec<u8>> {
+    let password_hash: Vec<u8> = match algo {
         HashAlgo::Ascon => {
             let mut hasher = AsconHash::new();
             hasher.update(password.as_bytes());
-            let ascon_hash = hasher.finalize();
+            hasher.finalize().to_vec()
             // let result = format!("{:?}", hash256);
-            hex::encode(ascon_hash)
+            //hex::encode(ascon_hash)
             //result
         }
         HashAlgo::Sha3_256 => {
             let mut hasher = Sha3_256::new();
             hasher.update(password.as_bytes());
-            let hash3_256 = hasher.finalize();
+            hasher.finalize().to_vec()
             // let result = format!("{:?}", hash256);
-            hex::encode(hash3_256)
+            //hex::encode(hash3_256)
             //result
         }
         HashAlgo::Sha3_512 => {
             let mut hasher = Sha3_512::new();
             hasher.update(password.as_bytes());
-            let hash3_512 = hasher.finalize();
+            hasher.finalize().to_vec()
             // let result = format!("{:?}", hash256);
-            hex::encode(hash3_512)
+            //hex::encode(hash3_512)
             //result
         }
         HashAlgo::Sha256 => {
             let mut hasher = Sha256::new();
             hasher.update(password.as_bytes());
-            let hash256 = hasher.finalize();
+            hasher.finalize().to_vec()
             // let result = format!("{:?}", hash256);
-            hex::encode(hash256)
+            //hex::encode(hash256)
             //result
         }
         HashAlgo::Sha512 => {
             let mut hasher = Sha512::new();
             hasher.update(password.as_bytes());
-            let hash512 = hasher.finalize();
+            hasher.finalize().to_vec()
             // let result = format!("{:?}", hash256);
-            hex::encode(hash512)
+            //hex::encode(hash512)
             //result
         }
 
         HashAlgo::Md5 => {
             let mut hasher = Md5::new();
             hasher.update(password.as_bytes());
-            let hashmd5 = hasher.finalize();
+            hasher.finalize().to_vec()
             // let result = format!("{:?}", hash256);
-            hex::encode(hashmd5)
+            //hex::encode(hashmd5)
             //result
-        }
+        } // HashAlgo::Argon2 => {
+          //     //https://docs.rs/argon2/latest/argon2/
+          //     // create salt
+          //     let salt = SaltString::generate(&mut OsRng);
+          //     // Argon2 with default params (Argon2id v19)
+          //     let argon2 = Argon2::default();
+          //     //hash_password wants bytes
+          //     let password_bytes = password.as_bytes();
+          //     // Hash password to PHC string ($argon2id$v=19$...) ... doesn't look like normal hash
+          //     argon2
+          //         .hash_password(password_bytes, &salt)
+          //         //converts any error caused by hash_passwords into an anyhow::Error
+          //         .map_err(|_| anyhow!("Argon2 hash error"))?
+          //         .to_string()
+          // }
     };
     Ok(password_hash)
 }
@@ -128,14 +130,27 @@ fn gen_char() -> char {
 // professors code move to libc
 
 //round was link_number in fizzbuzz
-pub fn reduction_function(hash: &[u8; 16], link_number: u128, password_length: u32) -> String {
+pub fn reduction_function(hash: &Vec<u8>, link_number: u128, password_length: u32) -> Result<String, anyhow::Error> {
+    //can use this to later allow multiple hash types
+    if hash.len() != 16 {
+        panic!("hash needs to be 16 bytes for md5");
+    }
+    let hash_array: [u8; 16] = match hash.as_slice().try_into() {
+        Ok(array) => array,
+        Err(_) => return Err(anyhow!("hash needs to be 16 bytes for md5"))
+    };
+
+
     //need radix to be the set of all printable ascii characters 32..=126
     let radix: u128 = 95;
     //this converts from big endian bytes - maybe change to ne
-    let password_num = u128::from_ne_bytes(*hash) + link_number;
-    // number of possible passwords
+    //link number here might not be that it seems to be a number that is used to adjust the password to avoid merging
+    //transforming the hash bytes into an integer and then adjusting by this link_number - need to rethink link_number
+    let password_num = u128::from_ne_bytes(hash_array) + link_number;
+    // calculate number of possible passwords
     let size_of_p: u128 = radix.pow(password_length).into();
 
+    //apply mod based on size off password - this is mapping hash back to plaintext(reduction by using mod)
     let reduced_password_num = password_num % size_of_p;
 
     info!(
@@ -143,7 +158,8 @@ pub fn reduction_function(hash: &[u8; 16], link_number: u128, password_length: u
         reduced_password_num.to_ne_bytes()
     );
 
-    encode(reduced_password_num, password_length, radix)
+    //convert the bytes // wrapped in Ok because compiler said to do
+    Ok(encode(reduced_password_num, password_length, radix))
 }
 
 fn encode(mut num: u128, password_length: u32, radix: u128) -> String {

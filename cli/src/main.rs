@@ -3,10 +3,10 @@ extern crate hashassin_core;
 use anyhow::Result; //rmvd anyhow
                     // use clap::Args;
 use clap::{Parser, Subcommand};
+use commands::crack::CrackOpts;
 use commands::gen_hashes::HashOpts;
 use commands::gen_passwords::PasswordOpts;
 use commands::gen_rainbow_table::GenRainbowOpts;
-// use commands::crack::CrackOpts;
 // use commands::get_rainbow_table::GetRainbowOpts;
 use dotenvy::dotenv;
 use tracing::info;
@@ -27,6 +27,8 @@ enum Command {
     GenHashes(HashOpts),
     /// Generate Rainbow Table
     GenRainbowTable(GenRainbowOpts),
+    /// Crack Hashes using Rainbow Table
+    Crack(CrackOpts),
 }
 
 fn main() -> Result<()> {
@@ -40,6 +42,7 @@ fn main() -> Result<()> {
         Command::GenHashes(opts) => commands::gen_hashes::gen_hashes(opts)?,
         Command::GenPasswords(opts) => commands::gen_passwords::gen_passwords(opts)?,
         Command::GenRainbowTable(opts) => commands::gen_rainbow_table::gen_rainbow_table(opts)?,
+        Command::Crack(opts) => commands::crack::crack(opts)?,
     }
     Ok(())
 }

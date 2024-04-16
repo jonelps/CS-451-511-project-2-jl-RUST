@@ -51,19 +51,17 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
     let outfile = File::create(opts.out_path).context("failed output")?;
     let mut writer = BufWriter::new(outfile);
 
-    let algo = HashAlgo::Md5;
-    let pass_len = opts.password_length;
     //get starting password -> hash it -> reduce has to get new password(repeat number of times for all possible valid password and store first and last for each link length)
-
-    let total_password_space = 95f64.powf(opts.password_length as f64) as u128;
-    //calculates length of each link
-    let link_length = total_password_space / opts.num_links;
+    // if this number gets too big use num library he talked about in class
+    let total_password_space: u128 = 95u128.pow(opts.password_length.clone() as u32);
+    let link_length = total_password_space / opts.num_links as u128;
 
     //progress bar as this is gonna take liek 20 mins - get rid of the unwrap here
     // more examples: https://github.com/console-rs/indicatif/blob/f533fbe37721fa766a972a30905b8a5b62613fa9/examples/long-spinner.rs
     let pb = ProgressBar::new((opts.num_links * link_length) as u64);
     let style = ProgressStyle::with_template("{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {bytes}/{total_bytes} ({eta})");
     match style {
+        //gets rid of unwrap
         Ok(s) => pb.set_style(s.progress_chars("#>-")),
         Err(e) => {
             eprintln!("progress bar failed: {}", e);
@@ -71,8 +69,11 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
         }
     }
 
-    for _ in 0..opts.num_links {
-        let start_pass = gen_password(pass_len, pass_len); // Generate a new starting password for each link
+    let algo = HashAlgo::Md5;
+
+    for round in 0..opts.num_links {
+        //need to replace this gen_passwords with a file read buffer of some sort
+        let start_pass = gen_password(opts.password_length.clone(), opts.password_length.clone()); // Generate a new starting password for each link
         let mut current_pass = start_pass.clone();
 
         // Process the link
@@ -80,12 +81,18 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
             //hash plaintext password
 
             //gotta finalize implementation and then move things that can be used in crack to lib.rs
-            let hash_result = hash_password(algo.clone(), &current_pass).context("Failed to hash password")?;
-            let hash_bytes = hex::decode(&hash_result).context("Failed to decode string")?;
-            let mut hash_array = [0u8; 16]; // Assume using MD5
-            hash_array.copy_from_slice(&hash_bytes);
+            let hash_result =
+                hash_password(algo.clone(), &current_pass).context("Failed to hash password")?;
+            //hash function returns hex string so need to decode this to bytes consider changing the hash function to speed up prgram
+            //let hash_bytes = hex::decode(&hash_result).context("Failed to decode string")?;
+            let mut hash_array = vec![0u8; 16]; // Assume using MD5
+            hash_array.copy_from_slice(&hash_result);
 
-            current_pass = reduction_function(&hash_array, opts.num_links, pass_len);
+            current_pass = match reduction_function(&hash_array, round, opts.password_length){
+                Ok(text) => text,
+                Err(e) => return Err(e.context("Failed to reduce hash")),
+            };
+            //for loading bar
             pb.inc(1);
         }
 

@@ -40,7 +40,7 @@ pub(crate) struct HashOpts {
     //HashAlgo uses num above has 4 options
     //Argon2 is supposed to be like the standard for password hashing
     /// algorithms to choose from: argon2, ascon, sha3-512, sha3-256, sha512, sha256, md5
-    #[clap(long, default_value = "argon2")]
+    #[clap(long, default_value = "md5")]
     algorithm: HashAlgo,
 }
 
@@ -81,8 +81,14 @@ pub(crate) fn gen_hashes(opts: HashOpts) -> Result<()> {
                 match hash_result {
                     Ok(hash) => {
                         // this will print the algo(password) => hashed_password
-                        info!("{algo_clone:?}({}) => '{hash}'", &password);
-                        tx_hash.send(format!("{hash:?}\n"))?
+                        info!("{algo_clone:?}({}) => '{hash:?}'", &password);
+                        //tx_hash.send(format!("{hash:?}"))?
+                        //for testing
+                        // use python scripts
+                        // let hex_hash = hex::encode(&hash); // Convert hash bytes to a hex string
+                        // println!("{hex_hash}");
+                        //got rid of the format! as it wants raw bytes not string
+                        tx_hash.send(hash)?;
                     }
                     Err(e) => eprintln!("Error hashing password: {:?}", e),
                 }
@@ -107,7 +113,7 @@ pub(crate) fn gen_hashes(opts: HashOpts) -> Result<()> {
             info!("writing to file");
             while let Ok(hash) = rx_hash.recv() {
                 //write everything in buffer to file
-                out.write_all(hash.as_bytes())?;
+                out.write_all(&hash)?;
             }
             Ok(())
         } else {
@@ -118,7 +124,7 @@ pub(crate) fn gen_hashes(opts: HashOpts) -> Result<()> {
                 //put lock in here for logging to stop it from hanging
                 //gets the lock print the hash the releases the lock allowing logging to continue
                 let mut out = std::io::stdout().lock();
-                out.write_all(hash.as_bytes())?;
+                out.write_all(&hash)?;
                 drop(out);
             }
 
