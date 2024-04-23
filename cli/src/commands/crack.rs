@@ -92,64 +92,71 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
         let password_length = opts.password_length;
         let thread = thread::spawn(move || -> Result<()> {
             while let Ok(hash_to_crack) = rx_line.recv() {
-                let mut current_hash = hash_to_crack.clone();
                 let mut found = false;
-                let mut final_password = String::new();
-                for link_number in 0..=opts.num_links {
-                    //this is the plain_text of hash need to check over and over again
-                    let reduced_text =
-                        reduction_function(&current_hash, link_number, opts.password_length)?;
-                    // println!("current password in chain: {reduced_text}");
-                    //let mut hash = Vec::new();
-                    for (start, end) in rainbow_table.iter() {
-                        // println!("start = {start}, end = {end}");
-                        if reduced_text == *end {
-                            let mut current_plaintext = start.clone();
-                            for link in 0..opts.num_links {
-                                let hash = hash_password(algo_clone.clone(), &current_plaintext)?;
-                                if hash == hash_to_crack {
-                                    final_password = current_plaintext;
-                                    info!("hash cracked pass = {final_password}");
-                                    found = true;
-                                    break;
-                                } else {
-                                    current_plaintext =
-                                        reduction_function(&hash, link, password_length)?;
+                for round in 0..opts.num_links {
+                    let mut current_hash = hash_to_crack.clone();
+                    let mut final_password = String::new();
+                    for link_number in 0..opts.num_links {
+                        //this is the plain_text of hash need to check over and over again
+                        let offset = link_number + round;
+                        //println!("link number + round = {offset}");
+                        let reduced_text =
+                            reduction_function(&current_hash, offset, opts.password_length)?;
+                        // println!("current password in chain: {reduced_text}");
+                        //let mut hash = Vec::new();
+                        for (start, end) in rainbow_table.iter() {
+                            //println!("start = {start}, end = {end}");
+                            if reduced_text == *end {
+                                let mut current_plaintext = start.clone();
+                                for link in 0..opts.num_links {
+                                    let hash =
+                                        hash_password(algo_clone.clone(), &current_plaintext)?;
+                                    if hash == hash_to_crack {
+                                        final_password = current_plaintext;
+                                        info!("hash cracked pass = {final_password}");
+                                        found = true;
+                                        break;
+                                    } else {
+                                        current_plaintext =
+                                            reduction_function(&hash, link, password_length)?;
+                                    }
                                 }
+                            }
+                            if found {
+                                //println!("Password found: {}", final_password);
+                                tx_results.send(format!(
+                                    "{}\t{}\n",
+                                    hex::encode(&hash_to_crack),
+                                    final_password
+                                ))?;
+                                break;
                             }
                         }
                         if found {
-                            //println!("Password found: {}", final_password);
-                            tx_results.send(format!(
-                                "{}\t{}\n",
-                                hex::encode(&hash_to_crack),
-                                final_password
-                            ))?;
                             break;
                         }
+                        current_hash = hash_password(algo_clone.clone(), &reduced_text)?;
                     }
-                    if found {
-                        break;
-                    }
-                    current_hash = hash_password(algo_clone.clone(), &reduced_text)?;
                 }
                 if !found {
                     // Send a specific message if no password is found
-                    tx_results.send(format!("{}\tPassword not found\n", hex::encode(&hash_to_crack)))?;
+                    tx_results.send(format!(
+                        "{}\tPassword not found\n",
+                        hex::encode(&hash_to_crack)
+                    ))?;
                 }
             }
             Ok(())
         });
         threads.push(thread);
     }
-    //this will hang if input is not 16 byte hash maybe add something to output error 
+    //this will hang if input is not 16 byte hash maybe add something to output error
     let mut buffer = vec![0u8; 16];
     //returns true if the result is ok to make sure buffer is correct size
     while reader.read_exact(&mut buffer).is_ok() {
         tx_line.send(buffer.clone())?;
         let tmp = hex::encode(buffer.clone());
         info!("sending hash {tmp}");
-
     }
 
     // handles printing to file or stdout<defualt> based out-path paremter

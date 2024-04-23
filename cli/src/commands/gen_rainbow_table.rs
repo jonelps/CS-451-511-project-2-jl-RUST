@@ -10,7 +10,6 @@ use std::{
 };
 //use tracing::info;
 
-
 // use hashassin_core::gen_password;
 // let pass = gen_password(params.0, params.1);   just set min max as password size to use this function
 use hashassin_core::{gen_password, hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
@@ -58,13 +57,11 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
     //progress bar as this is gonna take liek 20 mins - get rid of the unwrap here
     // more examples: https://github.com/console-rs/indicatif/blob/f533fbe37721fa766a972a30905b8a5b62613fa9/examples/long-spinner.rs
 
-
     let algo = HashAlgo::Md5;
 
     for _ in 0..opts.num_links {
         //need to replace this gen_passwords with a file read buffer of some sort
         let start_pass = gen_password(opts.password_length, opts.password_length); // Generate a new starting password for each link
-        println!("{start_pass}");
         let mut current_pass = start_pass.clone();
 
         // Process the link
@@ -80,7 +77,10 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
             let mut hash_array = vec![0u8; 16]; // Assume using MD5
             hash_array.copy_from_slice(&hash_result);
 
-            current_pass = reduction_function(&hash_array, round, opts.password_length)?; 
+            current_pass = reduction_function(&hash_array, round, opts.password_length)?;
+            if round == 3 {
+                println!("{current_pass}");
+            }
 
             //for loading bar
         }
