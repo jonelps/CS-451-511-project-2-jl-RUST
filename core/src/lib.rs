@@ -1,5 +1,5 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 // use argon2::{
 //     password_hash::{rand_core::OsRng, PasswordHasher, SaltString},
 //     Argon2,
@@ -130,19 +130,19 @@ fn gen_char() -> char {
 // professors code move to libc
 
 //round was link_number in fizzbuzz
+//need to return a result because I am using hash vec of bytes instead of byte array
 pub fn reduction_function(
     hash: &Vec<u8>,
     link_number: u128,
     password_length: u32,
-) -> Result<String, anyhow::Error> {
+) -> Result<String> {
     //can use this to later allow multiple hash types
     if hash.len() != 16 {
-        panic!("hash needs to be 16 bytes for md5");
+        panic!("hash needs to be 16 bytes for MD5");
     }
-    let hash_array: [u8; 16] = match hash.as_slice().try_into() {
-        Ok(array) => array,
-        Err(_) => return Err(anyhow!("hash needs to be 16 bytes for md5")),
-    };
+    //this line allows my previous code to work with professors reductions funtion by converting the byte vector into a byte array
+    //working rn but gives error every once in a while consider changing
+    let hash_array: [u8; 16] = hash.as_slice().try_into()?;
 
     //need radix to be the set of all printable ascii characters 32..=126
     let radix: u128 = 95;
@@ -151,7 +151,7 @@ pub fn reduction_function(
     //transforming the hash bytes into an integer and then adjusting by this link_number - need to rethink link_number
     let password_num = u128::from_ne_bytes(hash_array) + link_number;
     // calculate number of possible passwords
-    let size_of_p: u128 = radix.pow(password_length).into();
+    let size_of_p: u128 = radix.pow(password_length);
 
     //apply mod based on size off password - this is mapping hash back to plaintext(reduction by using mod)
     let reduced_password_num = password_num % size_of_p;

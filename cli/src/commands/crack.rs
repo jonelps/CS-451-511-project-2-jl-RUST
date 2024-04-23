@@ -1,10 +1,10 @@
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, Result};
 use clap::Args;
 use crossbeam_channel::{Receiver, Sender};
 use std::{
     cmp,
     fs::File,
-    io::{BufRead, BufReader, BufWriter, Read, Write}, // rmvd Read, BufRead, BufReader,
+    io::{BufRead, BufReader, Read, Write}, // rmvd Read, BufRead, BufReader,
     num::NonZeroUsize,
     path::PathBuf,
     sync::Arc,
@@ -12,33 +12,10 @@ use std::{
 };
 use tracing::info;
 // loading bar if this thing starts to take very long
-use indicatif::{ProgressBar, ProgressStyle}; // ProgressState,
 
 // use hashassin_core::gen_password;
 // let pass = gen_password(params.0, params.1);   just set min max as password size to use this function
-use hashassin_core::{gen_password, hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
-/*
-TODO:
-still need to get this thing to work i am messing around with the crack portion and trying to get that to work
-need to make sure everything works with threads and that the threads are doing what they are supposed to
-change anything that wasn't in spec from project 1 NonZeroUsize for inputs and not swampping on min max but returning error instead
-gen_rainbow_tables needs to read from file not generate new passwords
-
-
-need to ask professor:
-if we generate a password of of n length should we be able to crack any password of n length generated
-    using the same hashing and reduction functions
-
-
-Then need to get that server working once everything else is working
-
-
-*/
-
-
-
-
-
+use hashassin_core::{hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct CrackOpts {
@@ -71,8 +48,7 @@ pub(crate) struct CrackOpts {
 pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     let input_file = File::open(opts.in_path)?;
     let mut reader = BufReader::new(input_file);
-    
-    
+
     let rainbow_table = File::open(opts.rainbow_table)?;
     let table_reader = BufReader::new(rainbow_table);
     let mut rainbow_table = Vec::new();
@@ -84,12 +60,10 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
             rainbow_table.push((parts[0].to_string(), parts[1].to_string()));
         }
     }
-    for (start, end) in rainbow_table.clone() {
-        println!("start: {start}, end = {end}");
-    }
+    // for (start, end) in rainbow_table.clone() {
+    //     println!("start: {start}, end = {end}");
+    // }
 
-    let total_password_space: u128 = 95u128.pow(opts.password_length.clone() as u32);
-    let link_length = total_password_space / opts.num_links as u128;
     //sets up the channels for sending lines to worker threads and for recieving hashed lines
     let (tx_line, rx_line): (Sender<Vec<u8>>, Receiver<Vec<u8>>) = crossbeam_channel::unbounded();
     let (tx_results, rx_results) = std::sync::mpsc::channel();
@@ -97,7 +71,6 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     let mut threads = vec![];
     let algo = opts.algorithm;
     //info!("Using the {algo:?} hashing algorithm");
-    
 
     let max_threads = std::usize::MAX;
     let num_threads = cmp::min(opts.threads.get(), max_threads);
@@ -122,27 +95,33 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                 let mut current_hash = hash_to_crack.clone();
                 let mut found = false;
                 let mut final_password = String::new();
-                for link_number in 0..link_length {
+                for link_number in 0..=opts.num_links {
                     //this is the plain_text of hash need to check over and over again
-                    //println!("{:?}", hex::encode(current_hash.clone())); 
-                    let reduced_text = reduction_function(&current_hash, link_number, opts.password_length)?;
-                    //println!("{reduced_text}"); 
+                    let reduced_text =
+                        reduction_function(&current_hash, link_number, opts.password_length)?;
+                    // println!("current password in chain: {reduced_text}");
                     //let mut hash = Vec::new();
                     for (start, end) in rainbow_table.iter() {
-                        if &reduced_text == end {
-                            for link in 0..link_length {
-                                let hash = hash_password(algo_clone.clone(), start)?;
-                                if hash == current_hash {
-                                    final_password = reduction_function(&hash, link, password_length)?;
+                        // println!("start = {start}, end = {end}");
+                        if reduced_text == *end {
+                            let mut current_plaintext = start.clone();
+                            for link in 0..opts.num_links {
+                                let hash = hash_password(algo_clone.clone(), &current_plaintext)?;
+                                if hash == hash_to_crack {
+                                    final_password = current_plaintext;
+                                    info!("hash cracked pass = {final_password}");
                                     found = true;
                                     break;
+                                } else {
+                                    current_plaintext =
+                                        reduction_function(&hash, link, password_length)?;
                                 }
                             }
                         }
                         if found {
-                            info!("Password found: {}", final_password);
+                            //println!("Password found: {}", final_password);
                             tx_results.send(format!(
-                                "{}\t{}",
+                                "{}\t{}\n",
                                 hex::encode(&hash_to_crack),
                                 final_password
                             ))?;
@@ -154,16 +133,23 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                     }
                     current_hash = hash_password(algo_clone.clone(), &reduced_text)?;
                 }
+                if !found {
+                    // Send a specific message if no password is found
+                    tx_results.send(format!("{}\tPassword not found\n", hex::encode(&hash_to_crack)))?;
+                }
             }
             Ok(())
         });
         threads.push(thread);
     }
-
+    //this will hang if input is not 16 byte hash maybe add something to output error 
     let mut buffer = vec![0u8; 16];
     //returns true if the result is ok to make sure buffer is correct size
     while reader.read_exact(&mut buffer).is_ok() {
         tx_line.send(buffer.clone())?;
+        let tmp = hex::encode(buffer.clone());
+        info!("sending hash {tmp}");
+
     }
 
     // handles printing to file or stdout<defualt> based out-path paremter
