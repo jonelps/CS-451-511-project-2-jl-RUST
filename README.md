@@ -18,3 +18,9 @@
     sha256
     md5 
     
+## Testing the rainbowtable
+    cargo run -- gen-passwords --out-path 100-passwords.txt --min-chars 5 --max-chars 5 --num-to-gen 100
+    cargo run -- gen-hashes --in-path tests/100-passwords.txt --out-path tests/100-md5-hashes.txt
+    cargo run -- gen-rainbow-table --in-path tests/100-passwords.txt --out-path tests/md5-5-rainbow-table.txt 
+    cargo run -- crack --in-path tests/100-md5-hashes.txt --rainbow-table tests/md5-5-rainbow-table.txt
+

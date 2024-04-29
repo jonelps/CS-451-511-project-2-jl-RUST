@@ -3,8 +3,12 @@ use clap::Args;
 use crossbeam_channel::{Receiver, Sender};
 use std::{
     //cmp,
-    cmp, fs::File, io::{BufRead, BufReader, Write}, num::NonZeroUsize, path::PathBuf, thread
-    //thread,
+    cmp,
+    fs::File,
+    io::{BufRead, BufReader, Write},
+    num::NonZeroUsize,
+    path::PathBuf,
+    thread, //thread,
 };
 use tracing::info;
 // use hashassin_core::gen_password;
@@ -43,7 +47,7 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
     // I think eventually we will just be reading from a file with pregenerated passwords and
     let input_file = File::open(opts.in_path)?;
     let reader = BufReader::new(input_file);
-    
+
     let (tx_line, rx_line): (Sender<String>, Receiver<String>) = crossbeam_channel::unbounded();
     let (tx_results, rx_results) = std::sync::mpsc::channel();
 
@@ -58,16 +62,13 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
 
     let algo = HashAlgo::Md5;
 
-
-    for _ in 0..num_threads{
-
+    for _ in 0..num_threads {
         let rx_line = rx_line.clone();
         let tx_results = tx_results.clone();
         let algo = algo.clone();
         let thread = thread::spawn(move || -> Result<()> {
             //let start_pass = gen_password(opts.password_length, opts.password_length); // Generate a new starting password for each link
             while let Ok(start_pass) = rx_line.recv() {
-            for _ in 0..opts.num_links {
                 //need to replace this gen_passwords with a file read buffer of some sort
                 let mut current_pass = start_pass.clone();
 
@@ -76,19 +77,14 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                 for round in 0..opts.num_links {
                     //hash plaintext password
 
-                    //gotta finalize implementation and then move things that can be used in crack to lib.rs
-                    let hash_result =
-                        hash_password(algo.clone(), &current_pass).context("Failed to hash password")?;
+                    let hash_result = hash_password(algo.clone(), &current_pass)
+                        .context("Failed to hash password")?;
                     //hash function returns hex string so need to decode this to bytes consider changing the hash function to speed up prgram
                     //let hash_bytes = hex::decode(&hash_result).context("Failed to decode string")?;
                     let mut hash_array = vec![0u8; 16]; // Assume using MD5
                     hash_array.copy_from_slice(&hash_result);
 
                     current_pass = reduction_function(&hash_array, round, opts.password_length)?;
-                    if round == 3 {
-                        println!("{current_pass:?}");
-                    }
-
                     //for loading bar
                 }
 
@@ -96,13 +92,10 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                 // ASK if it should be on newline for each link or not
                 //writeln!(writer, "{:?}\t{:?}", start_pass, current_pass).context("Failed to write to file")?;
                 info!("{:?}\t{:?}", start_pass, current_pass);
-                let table_line = format!("{:?}\t{:?}", start_pass, current_pass);
+                let table_line = format!("{}\t{}", start_pass, current_pass);
                 tx_results.send(table_line.into_bytes())?;
-
-
-
             }
-        }
+
             Ok(())
         });
         threads.push(thread);
@@ -121,6 +114,7 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
             while let Ok(table_line) = rx_results.recv() {
                 //write everything in buffer to file
                 out.write_all(&table_line)?;
+                out.write_all(b"\n")?;
             }
             Ok(())
         } else {
@@ -132,6 +126,7 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                 //gets the lock print the hash the releases the lock allowing logging to continue
                 let mut out = std::io::stdout().lock();
                 out.write_all(&table_line)?;
+                out.write_all(b"\n")?;
                 drop(out);
             }
 
@@ -152,20 +147,6 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
 
     Ok(())
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // fn get_hash_size(algorithm: &HashAlgo) -> usize {
 //     match algorithm {

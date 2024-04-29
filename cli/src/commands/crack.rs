@@ -123,12 +123,10 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                                 }
                             }
                             if found {
-                                //println!("Password found: {}", final_password);
-                                tx_results.send(format!(
-                                    "{}\t{}\n",
-                                    hex::encode(&hash_to_crack),
-                                    final_password
-                                ))?;
+                                let cracked_hash = hex::encode(&hash_to_crack);
+                                //println!("Password found: {}\t{}", cracked_hash, final_password);
+                                tx_results
+                                    .send(format!("{}\t{}\n", cracked_hash, final_password))?;
                                 break;
                             }
                         }
@@ -136,6 +134,9 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                             break;
                         }
                         current_hash = hash_password(algo_clone.clone(), &reduced_text)?;
+                    }
+                    if found {
+                        break;
                     }
                 }
                 if !found {

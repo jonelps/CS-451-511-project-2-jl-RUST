@@ -153,7 +153,9 @@ pub fn reduction_function(
     //transforming the hash bytes into an integer and then adjusting by this link_number - need to rethink link_number
     let password_num = u128::from_ne_bytes(hash_array) + link_number;
 
-    let password_length_u32 = password_length.get().try_into()
+    let password_length_u32 = password_length
+        .get()
+        .try_into()
         .map_err(|_| anyhow!("Password length exceeds u32::MAX"))?;
     // calculate number of possible passwords
     let size_of_p: u128 = radix.pow(password_length_u32);
