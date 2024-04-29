@@ -1,18 +1,15 @@
-use anyhow::{Context, Result}; //anyhow,
+use anyhow::{anyhow, Context, Result}; //anyhow,
 use clap::Args;
+use crossbeam_channel::{Receiver, Sender};
 use std::{
     //cmp,
-    fs::File,
-    io::{BufWriter, Write}, // rmvd Read, BufRead, BufReader,
-    num::NonZeroUsize,
-    path::PathBuf,
+    cmp, fs::File, io::{BufRead, BufReader, Write}, num::NonZeroUsize, path::PathBuf, thread
     //thread,
 };
-//use tracing::info;
-
+use tracing::info;
 // use hashassin_core::gen_password;
 // let pass = gen_password(params.0, params.1);   just set min max as password size to use this function
-use hashassin_core::{gen_password, hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
+use hashassin_core::{hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct GenRainbowOpts {
@@ -25,12 +22,12 @@ pub(crate) struct GenRainbowOpts {
 
     /// The path to output file
     #[clap(long)]
-    out_path: PathBuf, //some(file) or none(stdout)
+    out_path: Option<PathBuf>, //some(file) or none(stdout)
 
     // made a u32 to work with the gen passwords need to add check for zero
     /// The number of characters in the passwords for this rainbow table
     #[clap(long, default_value = "4")]
-    password_length: u32,
+    password_length: NonZeroUsize,
 
     /// The number of links generated chains should have
     #[clap(long, default_value = "5")]
@@ -41,56 +38,134 @@ pub(crate) struct GenRainbowOpts {
 this is how a link works and this process repeats for however long the links are
 plaintext -> hash(plaintext) -> reduce(hash(plaintext)) -> plaintext2
  */
+
 pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
     // I think eventually we will just be reading from a file with pregenerated passwords and
-    //let input_file = File::open(opts.in_path)?;
+    let input_file = File::open(opts.in_path)?;
+    let reader = BufReader::new(input_file);
+    
+    let (tx_line, rx_line): (Sender<String>, Receiver<String>) = crossbeam_channel::unbounded();
+    let (tx_results, rx_results) = std::sync::mpsc::channel();
 
+    let mut threads = vec![];
     //tempory for writeing to file - gonna need to rework everything to get it to work with threads tokio and the server
-    let outfile = File::create(opts.out_path).context("failed output")?;
-    let mut writer = BufWriter::new(outfile);
+    //let outfile = File::create(opts.out_path).context("failed output")?;
+    //let mut writer = BufWriter::new(outfile);
 
-    // //get starting password -> hash it -> reduce has to get new password(repeat number of times for all possible valid password and store first and last for each link length)
-    // // if this number gets too big use num library he talked about in class
-    // let total_password_space: u128 = 95u128.pow(opts.password_length.clone() as u32);
-    // let link_length = total_password_space / opts.num_links as u128;
-
-    //progress bar as this is gonna take liek 20 mins - get rid of the unwrap here
-    // more examples: https://github.com/console-rs/indicatif/blob/f533fbe37721fa766a972a30905b8a5b62613fa9/examples/long-spinner.rs
+    let max_threads = std::usize::MAX;
+    let num_threads = cmp::min(opts.threads.get(), max_threads);
+    let num_threads = cmp::max(num_threads, 1);
 
     let algo = HashAlgo::Md5;
 
-    for _ in 0..opts.num_links {
-        //need to replace this gen_passwords with a file read buffer of some sort
-        let start_pass = gen_password(opts.password_length, opts.password_length); // Generate a new starting password for each link
-        let mut current_pass = start_pass.clone();
 
-        // Process the link
-        //moved round here
-        for round in 0..opts.num_links {
-            //hash plaintext password
+    for _ in 0..num_threads{
 
-            //gotta finalize implementation and then move things that can be used in crack to lib.rs
-            let hash_result =
-                hash_password(algo.clone(), &current_pass).context("Failed to hash password")?;
-            //hash function returns hex string so need to decode this to bytes consider changing the hash function to speed up prgram
-            //let hash_bytes = hex::decode(&hash_result).context("Failed to decode string")?;
-            let mut hash_array = vec![0u8; 16]; // Assume using MD5
-            hash_array.copy_from_slice(&hash_result);
+        let rx_line = rx_line.clone();
+        let tx_results = tx_results.clone();
+        let algo = algo.clone();
+        let thread = thread::spawn(move || -> Result<()> {
+            //let start_pass = gen_password(opts.password_length, opts.password_length); // Generate a new starting password for each link
+            while let Ok(start_pass) = rx_line.recv() {
+            for _ in 0..opts.num_links {
+                //need to replace this gen_passwords with a file read buffer of some sort
+                let mut current_pass = start_pass.clone();
 
-            current_pass = reduction_function(&hash_array, round, opts.password_length)?;
-            if round == 3 {
-                println!("{current_pass}");
+                // Process the link
+                //moved round here
+                for round in 0..opts.num_links {
+                    //hash plaintext password
+
+                    //gotta finalize implementation and then move things that can be used in crack to lib.rs
+                    let hash_result =
+                        hash_password(algo.clone(), &current_pass).context("Failed to hash password")?;
+                    //hash function returns hex string so need to decode this to bytes consider changing the hash function to speed up prgram
+                    //let hash_bytes = hex::decode(&hash_result).context("Failed to decode string")?;
+                    let mut hash_array = vec![0u8; 16]; // Assume using MD5
+                    hash_array.copy_from_slice(&hash_result);
+
+                    current_pass = reduction_function(&hash_array, round, opts.password_length)?;
+                    if round == 3 {
+                        println!("{current_pass:?}");
+                    }
+
+                    //for loading bar
+                }
+
+                // Write the starting and ending passwords of each link to the output file separated by a tab
+                // ASK if it should be on newline for each link or not
+                //writeln!(writer, "{:?}\t{:?}", start_pass, current_pass).context("Failed to write to file")?;
+                info!("{:?}\t{:?}", start_pass, current_pass);
+                let table_line = format!("{:?}\t{:?}", start_pass, current_pass);
+                tx_results.send(table_line.into_bytes())?;
+
+
+
+            }
+        }
+            Ok(())
+        });
+        threads.push(thread);
+    }
+    for line in reader.lines() {
+        let line = line?;
+        info!("sending line '{line}' to be hashed");
+        tx_line.send(line)?;
+    }
+    // handles printing to file or stdout<defualt> based out-path paremter
+    let print_thread = thread::spawn(move || -> Result<()> {
+        if let Some(out_file) = opts.out_path {
+            //OpenOptions::new() here would give more options but might not
+            let mut out = File::create(out_file)?;
+            info!("writing to file");
+            while let Ok(table_line) = rx_results.recv() {
+                //write everything in buffer to file
+                out.write_all(&table_line)?;
+            }
+            Ok(())
+        } else {
+            // let mut out = std::io::stdout().lock();
+            info!("Writing to stdout");
+            while let Ok(table_line) = rx_results.recv() {
+                //write everything in buffer to stdout
+                //put lock in here for logging to stop it from hanging
+                //gets the lock print the hash the releases the lock allowing logging to continue
+                let mut out = std::io::stdout().lock();
+                out.write_all(&table_line)?;
+                drop(out);
             }
 
-            //for loading bar
+            Ok(())
         }
+    });
+    threads.push(print_thread);
 
-        // Write the starting and ending passwords of each link to the output file separated by a tab
-        // ASK if it should be on newline for each link or not
-        writeln!(writer, "{}\t{}", start_pass, current_pass).context("Failed to write to file")?;
+    //thread clean up without using unwrap
+    drop(tx_line);
+    drop(tx_results);
+
+    for thread in threads {
+        thread
+            .join()
+            .map_err(|_e| anyhow!("Failed to join thread"))??;
     }
+
     Ok(())
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // fn get_hash_size(algorithm: &HashAlgo) -> usize {
 //     match algorithm {

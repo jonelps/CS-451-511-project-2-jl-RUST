@@ -35,7 +35,7 @@ pub(crate) struct CrackOpts {
     // made a u32 to work with the gen passwords need to add check for zero
     /// The number of characters in the passwords for this rainbow table
     #[clap(long, default_value = "4")]
-    password_length: u32,
+    password_length: NonZeroUsize,
 
     /// The number of links generated chains should have
     #[clap(long, default_value = "5")]

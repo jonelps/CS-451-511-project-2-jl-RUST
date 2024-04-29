@@ -1,5 +1,5 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 // use argon2::{
 //     password_hash::{rand_core::OsRng, PasswordHasher, SaltString},
 //     Argon2,
@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256, Sha512};
 use sha3::{Sha3_256, Sha3_512};
 
 //for converting vec to byte array
-use std::convert::TryInto;
+use std::{convert::TryInto, num::NonZeroUsize};
 
 #[derive(ValueEnum, Debug, Clone)]
 pub enum HashAlgo {
@@ -131,10 +131,12 @@ fn gen_char() -> char {
 
 //round was link_number in fizzbuzz
 //need to return a result because I am using hash vec of bytes instead of byte array
+
+// THIS IS TEMPOSRY NEED TO MAKE THIS ONLY NONZEROUSIZE everywhere
 pub fn reduction_function(
     hash: &Vec<u8>,
     link_number: u128,
-    password_length: u32,
+    password_length: NonZeroUsize,
 ) -> Result<String> {
     //can use this to later allow multiple hash types
     if hash.len() != 16 {
@@ -150,8 +152,11 @@ pub fn reduction_function(
     //link number here might not be that it seems to be a number that is used to adjust the password to avoid merging
     //transforming the hash bytes into an integer and then adjusting by this link_number - need to rethink link_number
     let password_num = u128::from_ne_bytes(hash_array) + link_number;
+
+    let password_length_u32 = password_length.get().try_into()
+        .map_err(|_| anyhow!("Password length exceeds u32::MAX"))?;
     // calculate number of possible passwords
-    let size_of_p: u128 = radix.pow(password_length);
+    let size_of_p: u128 = radix.pow(password_length_u32);
 
     //apply mod based on size off password - this is mapping hash back to plaintext(reduction by using mod)
     let reduced_password_num = password_num % size_of_p;
@@ -162,7 +167,7 @@ pub fn reduction_function(
     );
 
     //convert the bytes // wrapped in Ok because compiler said to do
-    Ok(encode(reduced_password_num, password_length, radix))
+    Ok(encode(reduced_password_num, password_length_u32, radix))
 }
 
 fn encode(mut num: u128, password_length: u32, radix: u128) -> String {
