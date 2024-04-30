@@ -81,6 +81,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     let num_threads = cmp::max(num_threads, 1);
     //println!("number of threads = {num_threads} and max threads = {max_threads}");
     info!("number of threads being used = {num_threads} and max threads allowed = {max_threads}");
+    let hash_size = get_hash_size(algo.clone());
     let rainbow_table = Arc::new(rainbow_table);
     // spawn hashing worker threads that recieve passwords through crossbeam channel then call hash_passwords on them to hash each password using selected algorithm
     // number of threads is the number of threads used to crack each hash
@@ -105,7 +106,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                             .map_err(|e| anyhow!("Could not convert link_number + round to a usize - might have something to do with NonZeroUsize- {:?}", e))?;
                         //println!("link number + round = {offset}");
                         let reduced_text =
-                            reduction_function(&current_hash, offset, opts.password_length)?;
+                            reduction_function(&current_hash, offset, opts.password_length, algo_clone.clone())?;
                         // println!("current password in chain: {reduced_text}");
                         //let mut hash = Vec::new();
                         for (start, end) in rainbow_table.iter() {
@@ -123,7 +124,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                                     } else {
                                         let link_u128 = link.try_into().map_err(|e| anyhow!("Error converting link to u128 - might be NonZeroUsize issue - {:?}", e))?;
                                         current_plaintext =
-                                            reduction_function(&hash, link_u128, password_length)?;
+                                            reduction_function(&hash, link_u128, password_length, algo_clone.clone())?;
                                     }
                                 }
                             }
@@ -157,7 +158,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
         threads.push(thread);
     }
     //this will hang if input is not 16 byte hash maybe add something to output error
-    let mut buffer = vec![0u8; 16];
+    let mut buffer = vec![0u8; hash_size?];
     // returns true if the result is ok to make sure buffer is correct size
     while reader.read_exact(&mut buffer).is_ok() {
         tx_line.send(buffer.clone())?;
@@ -203,4 +204,13 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
             .map_err(|_e| anyhow!("Failed to join thread"))??;
     }
     Ok(())
+}
+
+fn get_hash_size(algo: HashAlgo) -> Result<usize> {
+    let ret = match algo {
+        HashAlgo::Md5 => 16,
+        HashAlgo::Sha256 => 32,
+        _ => return Err(anyhow!("currently only accepts md5 and sha256")),
+    };
+    Ok(ret)
 }

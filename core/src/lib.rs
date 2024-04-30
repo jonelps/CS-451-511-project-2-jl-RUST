@@ -137,21 +137,36 @@ pub fn reduction_function(
     hash: &Vec<u8>,
     link_number: u128,
     password_length: NonZeroUsize,
+    hash_algo: HashAlgo,
 ) -> Result<String> {
     //can use this to later allow multiple hash types
-    if hash.len() != 16 {
-        panic!("hash needs to be 16 bytes for MD5");
-    }
-    //this line allows my previous code to work with professors reductions funtion by converting the byte vector into a byte array
-    //working rn but gives error every once in a while consider changing
-    let hash_array: [u8; 16] = hash.as_slice().try_into()?;
+
+    let hash_value: u128 = match hash_algo {
+        HashAlgo::Md5 => {
+            if hash.len() != 16 {
+                return Err(anyhow!("Hash length for MD5 should be 16 bytes"));
+            }
+            // Convert the whole MD5 hash (16 bytes) directly to u128
+            let bytes: [u8; 16] = hash.as_slice().try_into()
+                .map_err(|_| anyhow!("Failed to convert MD5 hash slice to u128"))?;
+            u128::from_be_bytes(bytes)
+        },
+        HashAlgo::Sha256 => {
+            if hash.len() != 32 {
+                return Err(anyhow!("Hash length for SHA256 should be 32 bytes"));
+            }
+            // still only taking the frist 16 bytes from sha for the reduction for simplicity
+            let bytes: [u8; 16] = hash[..16].try_into()
+                .map_err(|_| anyhow!("Failed to convert SHA256 hash slice to u128"))?;
+            u128::from_be_bytes(bytes)
+        }
+        _ => return Err(anyhow!("only accepting md5 and sha256 for reduction function")),
+    };
+
+    let password_num = hash_value + link_number;
 
     //need radix to be the set of all printable ascii characters 32..=126
     let radix: u128 = 95;
-    //this converts from big endian bytes - maybe change to ne
-    //link number here might not be that it seems to be a number that is used to adjust the password to avoid merging
-    //transforming the hash bytes into an integer and then adjusting by this link_number - need to rethink link_number
-    let password_num = u128::from_ne_bytes(hash_array) + link_number;
 
     let password_length_u32 = password_length
         .get()

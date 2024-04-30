@@ -17,6 +17,7 @@ use hashassin_core::{hash_password, reduction_function, HashAlgo}; //use this to
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct GenRainbowOpts {
+    /// password list to use in creating the rainbow table
     #[clap(long)]
     in_path: PathBuf,
 
@@ -36,6 +37,9 @@ pub(crate) struct GenRainbowOpts {
     /// The number of links generated chains should have
     #[clap(long, default_value = "5")]
     num_links: NonZeroUsize,
+
+    #[clap(long, default_value = "md5")]
+    algorithm: HashAlgo,
 }
 
 /*
@@ -50,7 +54,6 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
 
     let (tx_line, rx_line): (Sender<String>, Receiver<String>) = crossbeam_channel::unbounded();
     let (tx_results, rx_results) = std::sync::mpsc::channel();
-
     let mut threads = vec![];
     //tempory for writeing to file - gonna need to rework everything to get it to work with threads tokio and the server
     //let outfile = File::create(opts.out_path).context("failed output")?;
@@ -60,7 +63,7 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
     let num_threads = cmp::min(opts.threads.get(), max_threads);
     let num_threads = cmp::max(num_threads, 1);
 
-    let algo = HashAlgo::Md5;
+    let algo = opts.algorithm;
 
     for _ in 0..num_threads {
         let rx_line = rx_line.clone();
@@ -79,12 +82,18 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
 
                     let hash_result = hash_password(algo.clone(), &current_pass)
                         .context("Failed to hash password")?;
+
+                    let hash_algo = match algo.clone() {
+                        HashAlgo::Md5 => Vec::from(&hash_result[0..16]),
+                        HashAlgo::Sha256 => Vec::from(&hash_result[0..32]),
+                        _ => return Err(anyhow!("Hash Algorithm must be md5 or sha256"),)
+                    };
                     //hash function returns hex string so need to decode this to bytes consider changing the hash function to speed up prgram
                     //let hash_bytes = hex::decode(&hash_result).context("Failed to decode string")?;
-                    let mut hash_array = vec![0u8; 16]; // Assume using MD5
-                    hash_array.copy_from_slice(&hash_result);
-                    let round_u128  = round.try_into().map_err(|e| anyhow!("error converting the usize to u128 in rainbow rable variable is {round} - might be NonZeroUsize issue {:?}", e))?;
-                    current_pass = reduction_function(&hash_array, round_u128, opts.password_length)?;
+                    // let mut hash_array = vec![0u8; 16]; // Assume using MD5
+                    // hash_array.copy_from_slice(&hash_result);
+                    let round_u128  = round.try_into().map_err(|e| anyhow!("error converting the usize to u128 in rainbow rable variable is {round} - might be NonZeroUsize issue - {:?}", e))?;
+                    current_pass = reduction_function(&hash_algo, round_u128, opts.password_length, algo.clone())?;
                     //for loading bar
                 }
 
