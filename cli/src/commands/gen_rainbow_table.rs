@@ -35,7 +35,7 @@ pub(crate) struct GenRainbowOpts {
 
     /// The number of links generated chains should have
     #[clap(long, default_value = "5")]
-    num_links: u128,
+    num_links: NonZeroUsize,
 }
 
 /*
@@ -74,7 +74,7 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
 
                 // Process the link
                 //moved round here
-                for round in 0..opts.num_links {
+                for round in 0..opts.num_links.into() {
                     //hash plaintext password
 
                     let hash_result = hash_password(algo.clone(), &current_pass)
@@ -83,8 +83,8 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                     //let hash_bytes = hex::decode(&hash_result).context("Failed to decode string")?;
                     let mut hash_array = vec![0u8; 16]; // Assume using MD5
                     hash_array.copy_from_slice(&hash_result);
-
-                    current_pass = reduction_function(&hash_array, round, opts.password_length)?;
+                    let round_u128  = round.try_into().map_err(|e| anyhow!("error converting the usize to u128 in rainbow rable variable is {round} - might be NonZeroUsize issue {:?}", e))?;
+                    current_pass = reduction_function(&hash_array, round_u128, opts.password_length)?;
                     //for loading bar
                 }
 

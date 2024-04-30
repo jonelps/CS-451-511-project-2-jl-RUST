@@ -19,9 +19,10 @@ use hashassin_core::{hash_password, reduction_function, HashAlgo}; //use this to
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct CrackOpts {
+    /// input file containing hashes to crack
     #[clap(long)]
     in_path: PathBuf,
-
+    /// input file containing rainbow table
     #[clap(long)]
     rainbow_table: PathBuf,
     /// Number of threads to use
@@ -32,20 +33,22 @@ pub(crate) struct CrackOpts {
     #[clap(long)]
     out_path: Option<PathBuf>, //some(file) or none(stdout)
 
-    // made a u32 to work with the gen passwords need to add check for zero
+
     /// The number of characters in the passwords for this rainbow table
     #[clap(long, default_value = "4")]
     password_length: NonZeroUsize,
 
     /// The number of links generated chains should have
     #[clap(long, default_value = "5")]
-    num_links: u128,
+    num_links: NonZeroUsize,
 
     #[clap(long, default_value = "md5")]
     algorithm: HashAlgo,
 }
 
 pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
+
+
     let input_file = File::open(opts.in_path)?;
     let mut reader = BufReader::new(input_file);
 
@@ -93,12 +96,13 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
         let thread = thread::spawn(move || -> Result<()> {
             while let Ok(hash_to_crack) = rx_line.recv() {
                 let mut found = false;
-                for round in 0..opts.num_links {
+                for round in 0..opts.num_links.into() {
                     let mut current_hash = hash_to_crack.clone();
                     let mut final_password = String::new();
-                    for link_number in 0..opts.num_links {
+                    for link_number in 0..opts.num_links.into(){
                         //this is the plain_text of hash need to check over and over again
-                        let offset = link_number + round;
+                        let offset = (link_number + round).try_into()
+                            .map_err(|e| anyhow!("Could not convert link_number + round to a usize - might have something to do with NonZeroUsize- {:?}", e))?;
                         //println!("link number + round = {offset}");
                         let reduced_text =
                             reduction_function(&current_hash, offset, opts.password_length)?;
@@ -108,7 +112,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                             //println!("start = {start}, end = {end}");
                             if reduced_text == *end {
                                 let mut current_plaintext = start.clone();
-                                for link in 0..opts.num_links {
+                                for link in 0..opts.num_links.into() {
                                     let hash =
                                         hash_password(algo_clone.clone(), &current_plaintext)?;
                                     if hash == hash_to_crack {
@@ -117,8 +121,9 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                                         found = true;
                                         break;
                                     } else {
+                                        let link_u128 = link.try_into().map_err(|e| anyhow!("Error converting link to u128 - might be NonZeroUsize issue - {:?}", e))?;
                                         current_plaintext =
-                                            reduction_function(&hash, link, password_length)?;
+                                            reduction_function(&hash, link_u128, password_length)?;
                                     }
                                 }
                             }
