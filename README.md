@@ -24,3 +24,7 @@
     cargo run -- gen-rainbow-table --in-path tests/100-passwords.txt --out-path tests/md5-5-rainbow-table.txt 
     cargo run -- crack --in-path tests/100-md5-hashes.txt --rainbow-table tests/md5-5-rainbow-table.txt
 
+
+## Logging instructions
+    RUST_LOG=info cargo run ...
+

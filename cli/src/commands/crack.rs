@@ -153,7 +153,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     }
     //this will hang if input is not 16 byte hash maybe add something to output error
     let mut buffer = vec![0u8; 16];
-    //returns true if the result is ok to make sure buffer is correct size
+    // returns true if the result is ok to make sure buffer is correct size
     while reader.read_exact(&mut buffer).is_ok() {
         tx_line.send(buffer.clone())?;
         let tmp = hex::encode(buffer.clone());
