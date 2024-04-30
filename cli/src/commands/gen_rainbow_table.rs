@@ -21,13 +21,13 @@ pub(crate) struct GenRainbowOpts {
     #[clap(long)]
     in_path: PathBuf,
 
-    /// Number of threads to use
-    #[clap(long, default_value = "1")]
-    threads: NonZeroUsize,
-
     /// The path to output file
     #[clap(long)]
     out_path: Option<PathBuf>, //some(file) or none(stdout)
+
+    /// Number of threads to use
+    #[clap(long, default_value = "1")]
+    threads: NonZeroUsize,
 
     // made a u32 to work with the gen passwords need to add check for zero
     /// The number of characters in the passwords for this rainbow table

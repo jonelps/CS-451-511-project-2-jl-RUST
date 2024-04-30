@@ -33,7 +33,6 @@ pub(crate) struct CrackOpts {
     #[clap(long)]
     out_path: Option<PathBuf>, //some(file) or none(stdout)
 
-
     /// The number of characters in the passwords for this rainbow table
     #[clap(long, default_value = "4")]
     password_length: NonZeroUsize,
