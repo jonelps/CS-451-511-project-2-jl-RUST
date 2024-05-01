@@ -149,7 +149,7 @@ pub fn reduction_function(
             // Convert the whole MD5 hash (16 bytes) directly to u128
             let bytes: [u8; 16] = hash.as_slice().try_into()
                 .map_err(|_| anyhow!("Failed to convert MD5 hash slice to u128"))?;
-            u128::from_be_bytes(bytes)
+            u128::from_ne_bytes(bytes)
         },
         HashAlgo::Sha256 => {
             if hash.len() != 32 {
@@ -158,7 +158,7 @@ pub fn reduction_function(
             // still only taking the frist 16 bytes from sha for the reduction for simplicity
             let bytes: [u8; 16] = hash[..16].try_into()
                 .map_err(|_| anyhow!("Failed to convert SHA256 hash slice to u128"))?;
-            u128::from_be_bytes(bytes)
+            u128::from_ne_bytes(bytes)
         }
         _ => return Err(anyhow!("only accepting md5 and sha256 for reduction function")),
     };
@@ -198,22 +198,5 @@ fn encode(mut num: u128, password_length: u32, radix: u128) -> String {
         ret.push(rem as char);
         num /= radix;
     }
-    //this just reverses the string, if this becomes a bottle neck try to insert in order using index and a counter or something like that
     ret.chars().rev().collect()
 }
-
-// enum errors{
-//     fileopenerr,
-//     err1,
-//     err2,
-//     err3,
-// }
-//handle errors here if you want
-
-// pub enum passgenerr{
-//     #[error("cant convert bytes to utf8 strng")]
-//     Utf8Parse{
-//         #[from]
-//         source: FromUtf8Error
-//     }
-// }

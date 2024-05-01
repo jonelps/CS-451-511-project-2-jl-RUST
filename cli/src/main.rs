@@ -29,6 +29,7 @@ enum Command {
     GenRainbowTable(GenRainbowOpts),
     /// Crack Hashes using Rainbow Table
     Crack(CrackOpts),
+
 }
 
 fn main() -> Result<()> {

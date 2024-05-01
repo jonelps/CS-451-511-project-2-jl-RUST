@@ -88,6 +88,7 @@ pub(crate) fn gen_hashes(opts: HashOpts) -> Result<()> {
                         // let hex_hash = hex::encode(&hash); // Convert hash bytes to a hex string
                         // println!("{hex_hash}");
                         //got rid of the format! as it wants raw bytes not string
+                        //println!("{}", hex::encode(hash.clone()));
                         tx_hash.send(hash)?;
                     }
                     Err(e) => eprintln!("Error hashing password: {:?}", e),

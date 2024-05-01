@@ -9,7 +9,7 @@
 **--out-path**<output_file> **defaults to stdout**\
 **--threads** <number_of_threads> **defaults to 1**\
 **--algorithm** <hashing_algorithm> **defaults to md5**\
-**Suported Algorithms:** argon2, ascon, sha3-512, sha3-256, sha512, sha256, md5 
+**Supported Algorithms:** argon2, ascon, sha3-512, sha3-256, sha512, sha256, md5 
 
 #### gen-rainbow-table 
 **cargo run -- gen-rainbow-table** \
@@ -19,7 +19,7 @@
 **--password-length** <password_length> **defaults to 4**\
 **--num-links** <number_of_links> **defaults to 5**\
 **--algorithm** <hashing_algorithm> **defaults to md5** \
-**Suported Algorithms:** md5, sha256 
+**Supported Algorithms:** md5, sha256 
 
 #### crack
 **cargo run -- crack** \
@@ -30,7 +30,7 @@
 **--password-length** <password_length> **defaults to 4**\
 **--num-links** <number_of_links> **defaults to 5**\
 **--algorithm** <hashing_algorithm> **defaults to md5** \
-**Suported Algorithms:** md5, sha256 
+**Supported Algorithms:** md5, sha256 
 
     
 ## Testing the rainbowtables
@@ -51,3 +51,18 @@
 ### Logging instructions
     RUST_LOG=info cargo run ...
 
+
+### Crates Used
+    anyhow = "1.0.79"
+    hex = "0.4.3"
+    md-5 = "0.10.6"
+    sha2 = "0.10.8"
+    sha3 = "0.10.8"
+    argon2 = "0.5.3"
+    ascon-hash = "0.2.0"
+    clap = { version = "4.5.1", features = ["env", "derive", "wrap_help"] }
+    rand = "0.8"
+    tracing = "0.1.40"
+    tracing-subscriber = "0.3.18"
+    dotenvy = "0.15.7"
+    crossbeam-channel = "0.5.12"
