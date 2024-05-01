@@ -56,7 +56,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     let mut rainbow_table = Vec::new();
 
     for line in table_reader.lines() {
-        let line = line?.trim().to_string();
+        let line = line?.to_string();
         let parts: Vec<&str> = line.split('\t').collect();
         if parts.len() == 2 {
             rainbow_table.push((parts[0].to_string(), parts[1].to_string()));
