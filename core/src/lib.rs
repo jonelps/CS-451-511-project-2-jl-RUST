@@ -14,7 +14,14 @@ use sha2::{Digest, Sha256, Sha512};
 use sha3::{Sha3_256, Sha3_512};
 
 //for converting vec to byte array
-use std::{convert::TryInto, fs::File, io::{BufRead, BufReader}, num::NonZeroUsize, path::PathBuf, sync::Arc};
+use std::{
+    convert::TryInto,
+    fs::File,
+    io::{BufRead, BufReader},
+    num::NonZeroUsize,
+    path::PathBuf,
+    sync::Arc,
+};
 
 #[derive(ValueEnum, Debug, Clone)]
 pub enum HashAlgo {
@@ -125,7 +132,6 @@ fn gen_char() -> char {
     rand::thread_rng().gen_range(32..127) as u8 as char
 }
 
-
 /// this is the reduction function that takes a hash as a Vec byte array and using the offset from the current round in loop calling function and mod creates a new password from the hash
 pub fn reduction_function(
     hash: &Vec<u8>,
@@ -134,7 +140,6 @@ pub fn reduction_function(
     hash_algo: HashAlgo,
 ) -> Result<String> {
     //can use this to later allow multiple hash types
-
 
     // might need to us the arbitrarily sized num using big num crate provided  - what is here might not be working - vec might be ok tho
 
@@ -205,23 +210,26 @@ fn encode(mut num: u128, password_length: u32, radix: u128) -> String {
     ret.chars().rev().collect()
 }
 
-pub fn read_rainbow_table(rainbow_table: PathBuf)-> Result<Arc<Vec<(String, String)>>>{
+pub fn read_rainbow_table(rainbow_table: PathBuf) -> Result<Arc<Vec<(String, String)>>> {
     let rainbow_table_file = File::open(rainbow_table)?;
     let table_reader = BufReader::new(rainbow_table_file);
-    
+
     let mut rainbow_table = Vec::new();
 
     for line in table_reader.lines() {
         let line = line?.to_string();
         let parts: Vec<&str> = line.split('\t').collect();
         if parts.len() == 2 {
-            info!("Rainbow Table Vector add start: {}, end:{}",parts[0].to_string(), parts[1].to_string());
+            info!(
+                "Rainbow Table Vector add start: {}, end:{}",
+                parts[0].to_string(),
+                parts[1].to_string()
+            );
             rainbow_table.push((parts[0].to_string(), parts[1].to_string()));
         }
     }
     let rainbow_table = Arc::new(rainbow_table);
     Ok(rainbow_table)
-
 }
 /// Takes a hash, a rainbowtable in a vector, the hashing algorithm to use, the number of links in the table, and the size of the passwords
 /// With this is cracks the hash by reducing the hash
@@ -234,7 +242,7 @@ pub fn hash_crack(
     rainbow_table: Arc<Vec<(String, String)>>,
     algorithm: HashAlgo,
     num_links: usize,
-    password_length: NonZeroUsize
+    password_length: NonZeroUsize,
 ) -> Result<String> {
     let mut found = false;
     for round in 0..num_links {
@@ -245,12 +253,8 @@ pub fn hash_crack(
             let offset = (link_number + round).try_into()
                 .map_err(|e| anyhow!("Could not convert link_number + round to a usize - might have something to do with NonZeroUsize- {:?}", e))?;
             //println!("link number + round = {offset}");
-            let reduced_text = reduction_function(
-                &current_hash,
-                offset,
-                password_length,
-                algorithm.clone(),
-            )?;
+            let reduced_text =
+                reduction_function(&current_hash, offset, password_length, algorithm.clone())?;
             // println!("current password in chain: {reduced_text}");
             //let mut hash = Vec::new();
 
@@ -258,12 +262,11 @@ pub fn hash_crack(
             //if it does walk that chain starting from the beginning for the hash
             for (start, end) in rainbow_table.iter() {
                 //println!("start = {start}, end = {end}");
-                
+
                 if reduced_text == *end {
                     let mut current_plaintext = start.clone();
                     for link in 0..num_links {
-                        let hash =
-                            hash_password(algorithm.clone(), &current_plaintext)?;
+                        let hash = hash_password(algorithm.clone(), &current_plaintext)?;
                         if hash == hash_to_crack {
                             final_password = current_plaintext;
                             info!("hash cracked pass = {final_password}");
@@ -298,10 +301,9 @@ pub fn hash_crack(
     }
     if !found {
         // Send a specific message if no password is found
-        let results = format!("{}\tPassword not found\n",hex::encode(&hash_to_crack));
+        let results = format!("{}\tPassword not found\n", hex::encode(&hash_to_crack));
         return Ok(results);
-    }
-    else{
+    } else {
         panic!("should not be in this block means that it found the password but never returned it")
     }
 }

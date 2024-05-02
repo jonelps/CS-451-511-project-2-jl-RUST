@@ -31,13 +31,11 @@ pub(crate) struct PasswordOpts {
 
 ///This function will generate passwords based on user parameters
 ///Those parameters are:
-///
 /// min-chars: minimum number of characters to be used in generated passwords
 /// max-chars: maximum number of characters to be used in generated passwords
 /// out-path: output path to print to, default is stdout
 /// threads: declare number of worker threads used in generation
 /// num-to-gen: number of passwords to be generated
-///
 /// The function is structured where 1 main thread will pass the necessary parameters to x number of worker threads via channels.
 /// The worker threads will generate a password and then send them to a seperate thread responsible for printing to stdout or the designated path.
 pub(crate) fn gen_passwords(opts: PasswordOpts) -> Result<()> {

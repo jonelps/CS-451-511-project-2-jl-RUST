@@ -2,6 +2,7 @@ use super::crack::CrackOpts;
 use anyhow::Result;
 use clap::Args;
 // use crossbeam_channel::{Receiver, Sender};
+use bytes::BytesMut;
 use hashassin_core::HashAlgo;
 use std::{
     //cmp,
@@ -17,7 +18,6 @@ use std::{
 };
 use tokio::{io::AsyncReadExt, net::TcpListener, net::TcpStream};
 use tokio_util::codec::{Decoder, Encoder, Framed};
-use bytes::BytesMut;
 use tracing::info;
 
 #[derive(Args, Debug, Clone)]
@@ -90,7 +90,7 @@ impl Server {
             });
         }
     }
-    
+
     //Version of crack function from crack.rs that returns the password or password not found message as a string, might not be necessary and is outdated, commented out just incase I want to reference it
     //need to test how threading affects this - will it exit early?
     /*
@@ -280,11 +280,11 @@ async fn handle_connection(mut connection: Connection, CO: CrackOpts) {
                 //turn it into a PathBuf
                 let hash_path: PathBuf = input_string.into();
                 println!("hashpath is {:?}", hash_path);
-                
+
                 //use CO (CrackOpts to call Crack function, need to figure out returning to server)
                 //Do we modify crack command to take in Connection parameters and have it use that to send to client?
-                
-                
+
+
                 //NEED TO FIX send_to_client
                 //connection.send_to_client();
             }
@@ -306,32 +306,26 @@ impl Decoder for NewlineCodec {
 
     fn decode(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
         // Search for the newline character in the buffer
-        
-        match buf.iter().position( |byte| *byte == b'\n' ){
-            Some(index) =>{
+
+        match buf.iter().position(|byte| *byte == b'\n') {
+            Some(index) => {
                 //newline found
-                let line = buf.split_to(index+1);
-                let line = &line[..line.len()-1];
+                let line = buf.split_to(index + 1);
+                let line = &line[..line.len() - 1];
                 let line = std::str::from_utf8(line).unwrap();
-                return Ok(Some(line.to_string()))
+                return Ok(Some(line.to_string()));
             }
-            None => {
-                return Ok(None)
-            }
+            None => return Ok(None),
         }
     }
 
-    fn decode_eof(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error>
-    {
+    fn decode_eof(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
         match self.decode(buf)? {
-            Some(String) => {
-                Ok(Some(String))
-            }
+            Some(String) => Ok(Some(String)),
             None => {
                 if buf.is_empty() {
                     Ok(None)
-                }
-                else {
+                } else {
                     let line = buf.split_to(buf.len());
                     let line = String::from_utf8((&line).to_vec()).unwrap();
                     Ok(Some(line.to_string()))
@@ -351,4 +345,3 @@ impl Encoder<String> for NewlineCodec {
         Ok(())
     }
 }
-

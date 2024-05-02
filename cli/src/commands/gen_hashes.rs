@@ -53,7 +53,6 @@ pub(crate) fn gen_hashes(opts: HashOpts) -> Result<()> {
     //sets up the channels for sending lines to worker threads and for recieving hashed lines
     let (tx_line, rx_line): (Sender<String>, Receiver<String>) = crossbeam_channel::unbounded();
     let (tx_hash, rx_hash) = std::sync::mpsc::channel();
-   
 
     let mut threads = vec![];
     let algo = opts.algorithm;

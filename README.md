@@ -43,22 +43,22 @@
 **Supported Algorithms:** md5, sha256 
 
     
-## Testing the rainbowtables
+## Testing the Rainbow Tables
 ### Generate Random passwords
     $ cargo run -- gen-passwords --out-path 100-passwords.txt --min-chars 5 --max-chars 5 --num-to-gen 100
 
 
 ### MD5 - With Intermediate Passwords of size 6
-    $ cargo run -- gen-rainbow-table --in-path md5-6/1k-6-char.passwords --out-path tests/rainbow-table-md5.table --password-length 6 --test-file tests/intermediate-6.hashes
-    $ cargo run -- crack --in-path tests/intermediate-6.hashes --rainbow-table tests/rainbow-table-md5.table  --out-path tests/cracked.passwords --password-length 6
+    $ cargo run -- gen-rainbow-table --in-path md5-6/1k-6-char.passwords --out-path tests/rainbow-table-md5.table --password-length 6 --test-file tests/intermediate-6.hashes --threads 5
+    $ cargo run -- crack --in-path tests/intermediate-6.hashes --rainbow-table tests/rainbow-table-md5.table  --out-path tests/cracked.passwords --password-length 6 --threads 50
 
 **Running this will generate MD5 hashes from the starting password and all intermediate passwords up to and not including the final password in the chain.** 
 
 **Use --threads <#ofthreads> to add threading to any of the commands**
 
 ### SHA-256
-    $ cargo run -- gen-rainbow-table --in-path md5-6/1k-6-char.passwords --out-path tests/rainbow-table-md5.table --password-length 6 --test-file tests/intermediate-6.hashes --algorithm sha256
-    $ cargo run -- gen-rainbow-table --in-path md5-6/1k-6-char.passwords --out-path tests/rainbow-table-md5.table --password-length 6 --test-file tests/intermediate-6.hashes --algorithm sha256
+    $ cargo run -- gen-rainbow-table --in-path md5-6/1k-6-char.passwords --out-path tests/rainbow-table-md5.table --password-length 6 --test-file tests/intermediate-6.hashes --algorithm sha256 --threads 10
+    $ cargo run -- gen-rainbow-table --in-path md5-6/1k-6-char.passwords --out-path tests/rainbow-table-md5.table --password-length 6 --test-file tests/intermediate-6.hashes --algorithm sha256 --threads 25
 **Running this will generate SHA256 hashes from the starting password and all intermediate passwords up to and not including the final password in the chain.** 
 
 **Use --threads <#ofthreads> to add threading to any of the commands**
