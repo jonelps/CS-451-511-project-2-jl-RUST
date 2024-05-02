@@ -125,14 +125,8 @@ fn gen_char() -> char {
     rand::thread_rng().gen_range(32..127) as u8 as char
 }
 
-// edge cases:
-// password length > hashlength
-// professors code move to libc
 
-//round was link_number in fizzbuzz
-//need to return a result because I am using hash vec of bytes instead of byte array
-
-// THIS IS TEMPOSRY NEED TO MAKE THIS ONLY NONZEROUSIZE everywhere
+/// this is the reduction function that takes a hash as a Vec byte array and using the offset from the current round in loop calling function and mod creates a new password from the hash
 pub fn reduction_function(
     hash: &Vec<u8>,
     link_number: u128,
@@ -196,7 +190,7 @@ pub fn reduction_function(
     //convert the bytes // wrapped in Ok because compiler said to do
     Ok(encode(reduced_password_num, password_length_u32, radix))
 }
-
+/// encodes the reduced hash as an ascii string of the correct size
 fn encode(mut num: u128, password_length: u32, radix: u128) -> String {
     //starts printable ascii chacters [32..=126]
     let charset_start = 32;
@@ -229,6 +223,12 @@ pub fn read_rainbow_table(rainbow_table: PathBuf)-> Result<Arc<Vec<(String, Stri
     Ok(rainbow_table)
 
 }
+/// Takes a hash, a rainbowtable in a vector, the hashing algorithm to use, the number of links in the table, and the size of the passwords
+/// With this is cracks the hash by reducing the hash
+/// each hash is reduced then that reduced hash is checked against the end of all the chains in the table
+/// if it matches walk that chain and check if it exists in that chain
+/// if it doesnt match you hash the reduced hash and repeat the process until you find it or you have looped through the number of loops
+/// Because the reduction function uses an offset you have to loop through each chain with each offset to ensure you can crack the hash so after the inner loop executes the offset is incremented by the current round to check all possible offsets for the reduction
 pub fn hash_crack(
     hash_to_crack: Vec<u8>,
     rainbow_table: Arc<Vec<(String, String)>>,
@@ -253,8 +253,12 @@ pub fn hash_crack(
             )?;
             // println!("current password in chain: {reduced_text}");
             //let mut hash = Vec::new();
+
+            //check if current reduced password matches the end of any of the chains
+            //if it does walk that chain starting from the beginning for the hash
             for (start, end) in rainbow_table.iter() {
                 //println!("start = {start}, end = {end}");
+                
                 if reduced_text == *end {
                     let mut current_plaintext = start.clone();
                     for link in 0..num_links {

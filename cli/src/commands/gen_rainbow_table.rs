@@ -48,10 +48,12 @@ pub(crate) struct GenRainbowOpts {
     algorithm: HashAlgo,
 }
 
-/*
-this is how a link works and this process repeats for however long the links are
-plaintext -> hash(plaintext) -> reduce(hash(plaintext)) -> plaintext2
- */
+/// This creates chains of given length num-links and it creates a chain for every password in the file it is provided by --in-path
+/// 
+/// this is how a link works and this process repeats for however long the chains are
+/// plaintext -> hash(plaintext) -> reduce(hash(plaintext)) -> plaintext2
+/// the start and end of the chain are saved to a file in the following format start/tend with each chain on its own line
+
 
 pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
     // I think eventually we will just be reading from a file with pregenerated passwords and

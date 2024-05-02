@@ -44,7 +44,8 @@ pub(crate) struct CrackOpts {
     #[clap(long, default_value = "md5")]
     pub(crate) algorithm: HashAlgo,
 }
-
+/// this function will read hashes based on the algorithm given in the command line and then call hash_crack on them in order to check if they can be cracked using the rainbow table passed in on the command line
+/// it outputs everything to a file or stdout if no file is given
 pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     let input_file = File::open(opts.in_path)?;
     let mut reader = BufReader::new(input_file);
@@ -151,7 +152,8 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     }
     Ok(())
 }
-
+/// returns the size of the hash to use for the byte buffer that reads hashes from the file
+/// that size is also important becasue it the buffer uses read_exact which reads the exact number of bytes from the file so 16 for md5 and 32 for sha256
 fn get_hash_size(algo: HashAlgo) -> Result<usize> {
     let ret = match algo {
         HashAlgo::Md5 => 16,
