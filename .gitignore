@@ -2,5 +2,4 @@
 .env
 .gitignore
 /tests
-/md5-4
-/md5-6
+/t

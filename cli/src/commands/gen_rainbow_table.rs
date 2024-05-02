@@ -10,13 +10,10 @@ use std::{
     path::PathBuf,
     thread, //thread,
 };
-
 use tracing::info;
 // use hashassin_core::gen_password;
 // let pass = gen_password(params.0, params.1);   just set min max as password size to use this function
-use hashassin_core::{hash_password, reduction_function, HashAlgo};
-
-//use crate::commands::gen_hashes::gen_hashes; //use this to make the chains use md5 for now
+use hashassin_core::{hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct GenRainbowOpts {
@@ -27,9 +24,6 @@ pub(crate) struct GenRainbowOpts {
     /// The path to output file
     #[clap(long)]
     out_path: Option<PathBuf>, //some(file) or none(stdout)
-
-    #[clap(long)]
-    test_file: Option<PathBuf>,
 
     /// Number of threads to use
     #[clap(long, default_value = "1")]
@@ -60,10 +54,6 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
 
     let (tx_line, rx_line): (Sender<String>, Receiver<String>) = crossbeam_channel::unbounded();
     let (tx_results, rx_results) = std::sync::mpsc::channel();
-
-    //this should be for printing intermediates
-    let (tx_intermediate, rx_intermediate) = std::sync::mpsc::channel();
-
     let mut threads = vec![];
     //tempory for writeing to file - gonna need to rework everything to get it to work with threads tokio and the server
     //let outfile = File::create(opts.out_path).context("failed output")?;
@@ -76,26 +66,18 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
     let algo = opts.algorithm;
 
     for _ in 0..num_threads {
-        let test_file = opts.test_file.clone();
         let rx_line = rx_line.clone();
         let tx_results = tx_results.clone();
-        let tx_intermediate = tx_intermediate.clone();
         let algo = algo.clone();
         let thread = thread::spawn(move || -> Result<()> {
             //let start_pass = gen_password(opts.password_length, opts.password_length); // Generate a new starting password for each link
             while let Ok(start_pass) = rx_line.recv() {
                 //need to replace this gen_passwords with a file read buffer of some sort
                 let mut current_pass = start_pass.clone();
-                if test_file.is_some(){
-                    let hashed_intermediate = hash_password(algo.clone(), &current_pass.clone())?;
-                    tx_intermediate.send(hashed_intermediate)?;
-                }
-             
 
                 // Process the link
                 //moved round here
-                let total_links = opts.num_links.into();
-                for round in 0..total_links {
+                for round in 0..opts.num_links.into() {
                     //hash plaintext password
 
                     let hash_result = hash_password(algo.clone(), &current_pass)
@@ -118,13 +100,6 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                         algo.clone(),
                     )?;
                     //for loading bar
-                    if test_file.is_some() && round != total_links - 1 {
-                        let hashed_intermediate = hash_password(algo.clone(), &current_pass.clone())?;
-                        tx_intermediate.send(hashed_intermediate)?;
-                        //tx_intermediate.send(current_pass.clone())?;
-                    }
-                    
-                   
                 }
 
                 // Write the starting and ending passwords of each link to the output file separated by a tab
@@ -145,60 +120,38 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
         tx_line.send(line)?;
     }
     // handles printing to file or stdout<defualt> based out-path paremter
-    if opts.test_file.clone().is_some() {
-        let print_thread = thread::spawn(move || -> Result<()> {
-            if let Some(out_file) = opts.out_path {
-                //OpenOptions::new() here would give more options but might not
-                let mut out = File::create(out_file)?;
-                info!("writing to file");
-                while let Ok(table_line) = rx_results.recv() {
-                    //write everything in buffer to file
-                    out.write_all(&table_line)?;
-                    out.write_all(b"\n")?;
-                }
-                Ok(())
-            } else {
-                // let mut out = std::io::stdout().lock();
-                info!("Writing to stdout");
-                while let Ok(table_line) = rx_results.recv() {
-                    //write everything in buffer to stdout
-                    //put lock in here for logging to stop it from hanging
-                    //gets the lock print the hash the releases the lock allowing logging to continue
-                    let mut out = std::io::stdout().lock();
-                    out.write_all(&table_line)?;
-                    out.write_all(b"\n")?;
-                    drop(out);
-                }
-    
-                Ok(())
-            }
-        });
-        threads.push(print_thread);
-    }
-
-
-    let print_intermediate = thread::spawn(move || -> Result<()> {
-        if let Some(test_file) = opts.test_file {
+    let print_thread = thread::spawn(move || -> Result<()> {
+        if let Some(out_file) = opts.out_path {
             //OpenOptions::new() here would give more options but might not
-            let mut out = File::create(test_file)?;
-            info!("writing intermediate to file");
-            while let Ok(pass) = rx_intermediate.recv() {
+            let mut out = File::create(out_file)?;
+            info!("writing to file");
+            while let Ok(table_line) = rx_results.recv() {
                 //write everything in buffer to file
-                out.write_all(&pass)?;
-                //out.write_all(b"\n")?;
+                out.write_all(&table_line)?;
+                out.write_all(b"\n")?;
             }
             Ok(())
-        } 
-        else {
+        } else {
+            // let mut out = std::io::stdout().lock();
+            info!("Writing to stdout");
+            while let Ok(table_line) = rx_results.recv() {
+                //write everything in buffer to stdout
+                //put lock in here for logging to stop it from hanging
+                //gets the lock print the hash the releases the lock allowing logging to continue
+                let mut out = std::io::stdout().lock();
+                out.write_all(&table_line)?;
+                out.write_all(b"\n")?;
+                drop(out);
+            }
+
             Ok(())
         }
     });
-    threads.push(print_intermediate);
+    threads.push(print_thread);
 
     //thread clean up without using unwrap
     drop(tx_line);
     drop(tx_results);
-    drop(tx_intermediate);
 
     for thread in threads {
         thread
