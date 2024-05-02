@@ -1,24 +1,24 @@
 use super::crack::CrackOpts;
-use anyhow::{anyhow, Result};
-use clap::{Args, ValueEnum};
-use crossbeam_channel::{Receiver, Sender};
-use hashassin_core::{hash_password, reduction_function, HashAlgo};
+use anyhow::Result;
+use clap::Args;
+// use crossbeam_channel::{Receiver, Sender};
+use hashassin_core::HashAlgo;
 use std::{
-    cmp,
+    //cmp,
     fs::File,
-    io::{Read, Write}, // rmvd Read, BufRead, BufReader,
+    //io::{Read, Write}, // rmvd Read, BufRead, BufReader,
     net::IpAddr,
     net::SocketAddr,
     num::NonZeroUsize,
     path::PathBuf,
-    str,
-    sync::Arc,
-    thread,
+    // str,
+    // sync::Arc,
+    // thread,
 };
-use tokio::{io::AsyncReadExt, io::AsyncWriteExt, io::BufReader, net::TcpListener, net::TcpStream};
+use tokio::{io::AsyncReadExt, net::TcpListener, net::TcpStream};
 use tokio_util::codec::{Decoder, Encoder, Framed};
 use bytes::BytesMut;
-use tracing::{debug, info, warn};
+use tracing::info;
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct ServerOpts {

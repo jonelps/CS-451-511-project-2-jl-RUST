@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256, Sha512};
 use sha3::{Sha3_256, Sha3_512};
 
 //for converting vec to byte array
-use std::{convert::TryInto, num::NonZeroUsize, sync::Arc};
+use std::{convert::TryInto, fs::File, io::{BufRead, BufReader}, num::NonZeroUsize, path::PathBuf, sync::Arc};
 
 #[derive(ValueEnum, Debug, Clone)]
 pub enum HashAlgo {
@@ -211,7 +211,24 @@ fn encode(mut num: u128, password_length: u32, radix: u128) -> String {
     ret.chars().rev().collect()
 }
 
+pub fn read_rainbow_table(rainbow_table: PathBuf)-> Result<Arc<Vec<(String, String)>>>{
+    let rainbow_table_file = File::open(rainbow_table)?;
+    let table_reader = BufReader::new(rainbow_table_file);
+    
+    let mut rainbow_table = Vec::new();
 
+    for line in table_reader.lines() {
+        let line = line?.to_string();
+        let parts: Vec<&str> = line.split('\t').collect();
+        if parts.len() == 2 {
+            info!("Rainbow Table Vector add start: {}, end:{}",parts[0].to_string(), parts[1].to_string());
+            rainbow_table.push((parts[0].to_string(), parts[1].to_string()));
+        }
+    }
+    let rainbow_table = Arc::new(rainbow_table);
+    Ok(rainbow_table)
+
+}
 pub fn hash_crack(
     hash_to_crack: Vec<u8>,
     rainbow_table: Arc<Vec<(String, String)>>,
