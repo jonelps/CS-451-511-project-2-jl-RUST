@@ -32,7 +32,8 @@ enum Command {
 
 }
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     dotenv().ok();
     let opts = Opts::parse();
     tracing_subscriber::fmt::init();
@@ -44,6 +45,7 @@ fn main() -> Result<()> {
         Command::GenPasswords(opts) => commands::gen_passwords::gen_passwords(opts)?,
         Command::GenRainbowTable(opts) => commands::gen_rainbow_table::gen_rainbow_table(opts)?,
         Command::Crack(opts) => commands::crack::crack(opts)?,
+        Command::Server(opts) => commands::server::server(opts).await?,
     }
     Ok(())
 }
