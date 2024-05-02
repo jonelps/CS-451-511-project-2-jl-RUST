@@ -51,21 +51,22 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     let input_file = File::open(opts.in_path)?;
     let mut reader = BufReader::new(input_file);
 
-    let rainbow_table = File::open(opts.rainbow_table)?;
-    let table_reader = BufReader::new(rainbow_table);
+    let rainbow_table_file = File::open(opts.rainbow_table)?;
+    let table_reader = BufReader::new(rainbow_table_file);
+    
     let mut rainbow_table = Vec::new();
 
     for line in table_reader.lines() {
         let line = line?.to_string();
         let parts: Vec<&str> = line.split('\t').collect();
         if parts.len() == 2 {
+            info!("Rainbow Table Vector add start: {}, end:{}",parts[0].to_string(), parts[1].to_string());
             rainbow_table.push((parts[0].to_string(), parts[1].to_string()));
         }
     }
     // for (start, end) in rainbow_table.clone() {
     //     println!("start: {start}, end = {end}");
     // }
-
     //sets up the channels for sending lines to worker threads and for recieving hashed lines
     let (tx_line, rx_line): (Sender<Vec<u8>>, Receiver<Vec<u8>>) = crossbeam_channel::unbounded();
     let (tx_results, rx_results) = std::sync::mpsc::channel();
@@ -81,6 +82,8 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     //println!("number of threads = {num_threads} and max threads = {max_threads}");
     info!("number of threads being used = {num_threads} and max threads allowed = {max_threads}");
     let hash_size = get_hash_size(algo.clone());
+
+    // this should make the rainbow table vector thread safe
     let rainbow_table = Arc::new(rainbow_table);
     // spawn hashing worker threads that recieve passwords through crossbeam channel then call hash_passwords on them to hash each password using selected algorithm
     // number of threads is the number of threads used to crack each hash
