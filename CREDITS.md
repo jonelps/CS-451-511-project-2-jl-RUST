@@ -3,10 +3,8 @@
 
 #### Project breakdown:
 
-*need to add to this*
+**Liam**  - gen-hashes, gen-rainbow-table and crack and all functions associated with those commands
 
-**Liam**  - gen-hashes and all functions associated with gen-hashes
-
-**Jonel** - gen-passwords and all functions associated with gen-passwords
+**Jonel** - gen-passwords and server and all functions associated with those commands
 
 
