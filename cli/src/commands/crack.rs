@@ -15,7 +15,7 @@ use tracing::info;
 
 // use hashassin_core::gen_password;
 // let pass = gen_password(params.0, params.1);   just set min max as password size to use this function
-use hashassin_core::{hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
+use hashassin_core::{hash_crack, hash_password, reduction_function, HashAlgo}; //use this to make the chains use md5 for now
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct CrackOpts {
@@ -96,70 +96,72 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
         let password_length = opts.password_length;
         let thread = thread::spawn(move || -> Result<()> {
             while let Ok(hash_to_crack) = rx_line.recv() {
-                let mut found = false;
-                for round in 0..opts.num_links.into() {
-                    let mut current_hash = hash_to_crack.clone();
-                    let mut final_password = String::new();
-                    for link_number in 0..opts.num_links.into() {
-                        //this is the plain_text of hash need to check over and over again
-                        let offset = (link_number + round).try_into()
-                            .map_err(|e| anyhow!("Could not convert link_number + round to a usize - might have something to do with NonZeroUsize- {:?}", e))?;
-                        //println!("link number + round = {offset}");
-                        let reduced_text = reduction_function(
-                            &current_hash,
-                            offset,
-                            opts.password_length,
-                            algo_clone.clone(),
-                        )?;
-                        // println!("current password in chain: {reduced_text}");
-                        //let mut hash = Vec::new();
-                        for (start, end) in rainbow_table.iter() {
-                            //println!("start = {start}, end = {end}");
-                            if reduced_text == *end {
-                                let mut current_plaintext = start.clone();
-                                for link in 0..opts.num_links.into() {
-                                    let hash =
-                                        hash_password(algo_clone.clone(), &current_plaintext)?;
-                                    if hash == hash_to_crack {
-                                        final_password = current_plaintext;
-                                        info!("hash cracked pass = {final_password}");
-                                        found = true;
-                                        break;
-                                    } else {
-                                        let link_u128 = link.try_into().map_err(|e| anyhow!("Error converting link to u128 - might be NonZeroUsize issue - {:?}", e))?;
-                                        current_plaintext = reduction_function(
-                                            &hash,
-                                            link_u128,
-                                            password_length,
-                                            algo_clone.clone(),
-                                        )?;
-                                    }
-                                }
-                            }
-                            if found {
-                                let cracked_hash = hex::encode(&hash_to_crack);
-                                //println!("Password found: {}\t{}", cracked_hash, final_password);
-                                tx_results
-                                    .send(format!("{}\t{}\n", cracked_hash, final_password))?;
-                                break;
-                            }
-                        }
-                        if found {
-                            break;
-                        }
-                        current_hash = hash_password(algo_clone.clone(), &reduced_text)?;
-                    }
-                    if found {
-                        break;
-                    }
-                }
-                if !found {
-                    // Send a specific message if no password is found
-                    tx_results.send(format!(
-                        "{}\tPassword not found\n",
-                        hex::encode(&hash_to_crack)
-                    ))?;
-                }
+                let results = hash_crack(hash_to_crack.clone(), rainbow_table.clone(), algo_clone.clone(), opts.num_links.into(),password_length)?;
+                // let mut found = false;
+                // for round in 0..opts.num_links.into() {
+                //     let mut current_hash = hash_to_crack.clone();
+                //     let mut final_password = String::new();
+                //     for link_number in 0..opts.num_links.into() {
+                //         //this is the plain_text of hash need to check over and over again
+                //         let offset = (link_number + round).try_into()
+                //             .map_err(|e| anyhow!("Could not convert link_number + round to a usize - might have something to do with NonZeroUsize- {:?}", e))?;
+                //         //println!("link number + round = {offset}");
+                //         let reduced_text = reduction_function(
+                //             &current_hash,
+                //             offset,
+                //             opts.password_length,
+                //             algo_clone.clone(),
+                //         )?;
+                //         // println!("current password in chain: {reduced_text}");
+                //         //let mut hash = Vec::new();
+                //         for (start, end) in rainbow_table.iter() {
+                //             //println!("start = {start}, end = {end}");
+                //             if reduced_text == *end {
+                //                 let mut current_plaintext = start.clone();
+                //                 for link in 0..opts.num_links.into() {
+                //                     let hash =
+                //                         hash_password(algo_clone.clone(), &current_plaintext)?;
+                //                     if hash == hash_to_crack {
+                //                         final_password = current_plaintext;
+                //                         info!("hash cracked pass = {final_password}");
+                //                         found = true;
+                //                         break;
+                //                     } else {
+                //                         let link_u128 = link.try_into().map_err(|e| anyhow!("Error converting link to u128 - might be NonZeroUsize issue - {:?}", e))?;
+                //                         current_plaintext = reduction_function(
+                //                             &hash,
+                //                             link_u128,
+                //                             password_length,
+                //                             algo_clone.clone(),
+                //                         )?;
+                //                     }
+                //                 }
+                //             }
+                //             if found {
+                //                 let cracked_hash = hex::encode(&hash_to_crack);
+                //                 //println!("Password found: {}\t{}", cracked_hash, final_password);
+                //                 tx_results
+                //                     .send(format!("{}\t{}\n", cracked_hash, final_password))?;
+                //                 break;
+                //             }
+                //         }
+                //         if found {
+                //             break;
+                //         }
+                //         current_hash = hash_password(algo_clone.clone(), &reduced_text)?;
+                //     }
+                //     if found {
+                //         break;
+                //     }
+                // }
+                // if !found {
+                //     // Send a specific message if no password is found
+                //     tx_results.send(format!(
+                //         "{}\tPassword not found\n",
+                //         hex::encode(&hash_to_crack)
+                //     ))?;
+                // }
+            tx_results.send(results);
             }
             Ok(())
         });
