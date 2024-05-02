@@ -7,6 +7,7 @@ use commands::crack::CrackOpts;
 use commands::gen_hashes::HashOpts;
 use commands::gen_passwords::PasswordOpts;
 use commands::gen_rainbow_table::GenRainbowOpts;
+use commands::server::ServerOpts;
 // use commands::get_rainbow_table::GetRainbowOpts;
 use dotenvy::dotenv;
 use tracing::info;
@@ -29,10 +30,12 @@ enum Command {
     GenRainbowTable(GenRainbowOpts),
     /// Crack Hashes using Rainbow Table
     Crack(CrackOpts),
-
+    /// Create server that will provide a multi-user, interactive version of crack
+    Server(ServerOpts),
 }
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     dotenv().ok();
     let opts = Opts::parse();
     tracing_subscriber::fmt::init();
@@ -44,6 +47,7 @@ fn main() -> Result<()> {
         Command::GenPasswords(opts) => commands::gen_passwords::gen_passwords(opts)?,
         Command::GenRainbowTable(opts) => commands::gen_rainbow_table::gen_rainbow_table(opts)?,
         Command::Crack(opts) => commands::crack::crack(opts)?,
+        Command::Server(opts) => commands::server::server(opts).await?,
     }
     Ok(())
 }

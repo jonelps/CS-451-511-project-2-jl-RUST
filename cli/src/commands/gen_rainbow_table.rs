@@ -104,14 +104,19 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                     let hash_algo = match algo.clone() {
                         HashAlgo::Md5 => Vec::from(&hash_result[0..16]),
                         HashAlgo::Sha256 => Vec::from(&hash_result[0..32]),
-                        _ => return Err(anyhow!("Hash Algorithm must be md5 or sha256"),)
+                        _ => return Err(anyhow!("Hash Algorithm must be md5 or sha256")),
                     };
                     //hash function returns hex string so need to decode this to bytes consider changing the hash function to speed up prgram
                     //let hash_bytes = hex::decode(&hash_result).context("Failed to decode string")?;
                     // let mut hash_array = vec![0u8; 16]; // Assume using MD5
                     // hash_array.copy_from_slice(&hash_result);
                     let round_u128  = round.try_into().map_err(|e| anyhow!("error converting the usize to u128 in rainbow rable variable is {round} - might be NonZeroUsize issue - {:?}", e))?;
-                    current_pass = reduction_function(&hash_algo, round_u128, opts.password_length, algo.clone())?;
+                    current_pass = reduction_function(
+                        &hash_algo,
+                        round_u128,
+                        opts.password_length,
+                        algo.clone(),
+                    )?;
                     //for loading bar
                     if test_file.is_some() && round != total_links - 1 {
                         let hashed_intermediate = hash_password(algo.clone(), &current_pass.clone())?;
