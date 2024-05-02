@@ -147,20 +147,27 @@ pub fn reduction_function(
                 return Err(anyhow!("Hash length for MD5 should be 16 bytes"));
             }
             // Convert the whole MD5 hash (16 bytes) directly to u128
-            let bytes: [u8; 16] = hash.as_slice().try_into()
+            let bytes: [u8; 16] = hash
+                .as_slice()
+                .try_into()
                 .map_err(|_| anyhow!("Failed to convert MD5 hash slice to u128"))?;
             u128::from_ne_bytes(bytes)
-        },
+        }
         HashAlgo::Sha256 => {
             if hash.len() != 32 {
                 return Err(anyhow!("Hash length for SHA256 should be 32 bytes"));
             }
             // still only taking the frist 16 bytes from sha for the reduction for simplicity
-            let bytes: [u8; 16] = hash[..16].try_into()
+            let bytes: [u8; 16] = hash[..16]
+                .try_into()
                 .map_err(|_| anyhow!("Failed to convert SHA256 hash slice to u128"))?;
             u128::from_ne_bytes(bytes)
         }
-        _ => return Err(anyhow!("only accepting md5 and sha256 for reduction function")),
+        _ => {
+            return Err(anyhow!(
+                "only accepting md5 and sha256 for reduction function"
+            ))
+        }
     };
 
     let password_num = hash_value + link_number;
