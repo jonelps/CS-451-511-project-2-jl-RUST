@@ -49,11 +49,10 @@ pub(crate) struct GenRainbowOpts {
 }
 
 /// This creates chains of given length num-links and it creates a chain for every password in the file it is provided by --in-path
-/// 
+///
 /// this is how a link works and this process repeats for however long the chains are
 /// plaintext -> hash(plaintext) -> reduce(hash(plaintext)) -> plaintext2
 /// the start and end of the chain are saved to a file in the following format start/tend with each chain on its own line
-
 
 pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
     // I think eventually we will just be reading from a file with pregenerated passwords and
@@ -88,11 +87,10 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
             while let Ok(start_pass) = rx_line.recv() {
                 //need to replace this gen_passwords with a file read buffer of some sort
                 let mut current_pass = start_pass.clone();
-                if test_file.is_some(){
+                if test_file.is_some() {
                     let hashed_intermediate = hash_password(algo.clone(), &current_pass.clone())?;
                     tx_intermediate.send(hashed_intermediate)?;
                 }
-             
 
                 // Process the link
                 //moved round here
@@ -121,12 +119,11 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                     )?;
                     //for loading bar
                     if test_file.is_some() && round != total_links - 1 {
-                        let hashed_intermediate = hash_password(algo.clone(), &current_pass.clone())?;
+                        let hashed_intermediate =
+                            hash_password(algo.clone(), &current_pass.clone())?;
                         tx_intermediate.send(hashed_intermediate)?;
                         //tx_intermediate.send(current_pass.clone())?;
                     }
-                    
-                   
                 }
 
                 // Write the starting and ending passwords of each link to the output file separated by a tab
@@ -171,13 +168,12 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                     out.write_all(b"\n")?;
                     drop(out);
                 }
-    
+
                 Ok(())
             }
         });
         threads.push(print_thread);
     }
-
 
     let print_intermediate = thread::spawn(move || -> Result<()> {
         if let Some(test_file) = opts.test_file {
@@ -190,8 +186,7 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                 //out.write_all(b"\n")?;
             }
             Ok(())
-        } 
-        else {
+        } else {
             Ok(())
         }
     });
