@@ -206,22 +206,31 @@ impl Decoder for NewlineCodec {
 
         match buf.iter().position(|byte| *byte == b'\n') {
             Some(index) => {
+
+        match buf.iter().position(|byte| *byte == b'\n') {
+            Some(index) => {
                 //newline found
+                let line = buf.split_to(index + 1);
+                let line = &line[..line.len() - 1];
                 let line = buf.split_to(index + 1);
                 let line = &line[..line.len() - 1];
                 let line = std::str::from_utf8(line).unwrap();
                 return Ok(Some(line.to_string()));
+                return Ok(Some(line.to_string()));
             }
+            None => return Ok(None),
             None => return Ok(None),
         }
     }
 
+    fn decode_eof(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
     fn decode_eof(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
         match self.decode(buf)? {
             Some(string) => Ok(Some(string)),
             None => {
                 if buf.is_empty() {
                     Ok(None)
+                } else {
                 } else {
                     let line = buf.split_to(buf.len());
                     let line = String::from_utf8((&line).to_vec()).unwrap();

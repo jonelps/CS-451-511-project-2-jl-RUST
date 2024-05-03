@@ -53,6 +53,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
     // let rainbow_table_file = File::open(opts.rainbow_table)?;
     // let table_reader = BufReader::new(rainbow_table_file);
 
+
     // let mut rainbow_table = Vec::new();
 
     // for line in table_reader.lines() {
@@ -104,6 +105,7 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
                     opts.num_links.into(),
                     password_length,
                 )?;
+                info!("Result of hash_crack: {}", results.clone());
                 tx_results.send(results)?;
             }
             Ok(())
@@ -161,10 +163,19 @@ pub(crate) fn crack(opts: CrackOpts) -> Result<()> {
 /// returns the size of the hash to use for the byte buffer that reads hashes from the file
 /// that size is also important becasue it the buffer uses read_exact which reads the exact number of bytes from the file so 16 for md5 and 32 for sha256
 pub(crate) fn get_hash_size(algo: HashAlgo) -> Result<usize> {
+/// Returns the size of the hash to use for the byte buffer that reads hashes from the file.
+/// That size is also important becasue it the buffer uses read_exact which reads the exact number of bytes from the file so 16 for md5 and 32 for sha256.
+fn get_hash_size(algo: HashAlgo) -> Result<usize> {
     let ret = match algo {
-        HashAlgo::Md5 => 16,
-        HashAlgo::Sha256 => 32,
-        _ => return Err(anyhow!("currently only accepts md5 and sha256")),
+        HashAlgo::Md5 => {
+            info!("MD5 Hashes");
+            16
+        }
+        HashAlgo::Sha256 => {
+            info!("SHA256 Hashes");
+            32
+        }
+        _ => return Err(anyhow!("currently only accepts MD5 and SHA256")),
     };
     Ok(ret)
 }
