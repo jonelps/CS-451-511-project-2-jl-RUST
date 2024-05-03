@@ -11,7 +11,6 @@ use std::{
     fs::File,
     io::BufReader, // rmvd Read, BufRead, BufReader,
     net::IpAddr,
-    net::SocketAddr,
     num::NonZeroUsize,
     path::PathBuf,
 };
@@ -84,7 +83,7 @@ impl Server {
 
             // we want to wait for an incoming connection and then do something with it
             info!("connection established from {remote_addr}");
-            let conn = Connection::new(stream, remote_addr).await;
+            let conn = Connection::new(stream).await;
             //println!("we have a connection");
             let coclone = co.clone();
             tokio::task::spawn(async move {
@@ -96,12 +95,11 @@ impl Server {
 
 struct Connection {
     stream: TcpStream, // the stream we are talking to client over
-    addr: SocketAddr,  // the remote connections address
 }
 
 impl Connection {
-    async fn new(stream: TcpStream, addr: SocketAddr) -> Connection {
-        Self { stream, addr }
+    async fn new(stream: TcpStream) -> Connection {
+        Self { stream }
     }
 }
 
