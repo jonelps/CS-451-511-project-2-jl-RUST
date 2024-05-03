@@ -165,24 +165,40 @@ async fn handle_connection(connection: Connection, mut co: CrackOpts) {
                                                     let _ = framed.send(answer).await;
                                                 }
                                                 Err(err) => {
+                                                    let _ = framed
+                                                        .send("Error cracking password".to_string())
+                                                        .await;
                                                     eprintln!("Error cracking password: {}", err)
                                                 }
                                             }
                                             //println!("result is {result}");
                                         }
                                         Err(err) => {
-                                            eprintln!("Error reading rainbow table: {}", err)
+                                            let _ = framed
+                                                .send("Error reading rainbow table".to_string())
+                                                .await;
+                                            eprintln!("Error reading rainbow table: {}", err);
                                         }
                                     }
                                 }
                             }
-                            Err(err) => eprintln!("Error getting hash_size: {}", err),
+
+                            Err(err) => {
+                                let _ = framed.send("Error getting hash size".to_string()).await;
+                                eprintln!("Error getting hash size: {}", err);
+                            }
                         }
                     }
-                    Err(err) => eprintln!("Error opening the inputted Hash_path file: {}", err),
+                    Err(err) => {
+                        let _ = framed
+                            .send("Error opening the inputted Hash_path file".to_string())
+                            .await;
+                        eprintln!("Error opening the inputted Hash_path file: {}", err);
+                    }
                 }
             }
             Err(_err) => {
+                let _ = framed.send("Error with framed.next".to_string()).await;
                 panic!("Error with framed.next");
             }
         }
@@ -206,31 +222,22 @@ impl Decoder for NewlineCodec {
 
         match buf.iter().position(|byte| *byte == b'\n') {
             Some(index) => {
-
-        match buf.iter().position(|byte| *byte == b'\n') {
-            Some(index) => {
                 //newline found
-                let line = buf.split_to(index + 1);
-                let line = &line[..line.len() - 1];
                 let line = buf.split_to(index + 1);
                 let line = &line[..line.len() - 1];
                 let line = std::str::from_utf8(line).unwrap();
                 return Ok(Some(line.to_string()));
-                return Ok(Some(line.to_string()));
             }
-            None => return Ok(None),
             None => return Ok(None),
         }
     }
 
-    fn decode_eof(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
     fn decode_eof(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
         match self.decode(buf)? {
             Some(string) => Ok(Some(string)),
             None => {
                 if buf.is_empty() {
                     Ok(None)
-                } else {
                 } else {
                     let line = buf.split_to(buf.len());
                     let line = String::from_utf8((&line).to_vec()).unwrap();
