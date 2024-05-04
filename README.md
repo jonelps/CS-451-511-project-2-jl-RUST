@@ -44,10 +44,15 @@
 
 NOTE THAT THE SERVER FUNCTIONS AS FOLLOWS:
 Client provides a hash path and offloads cracking responsibilities to server, server returns results to client.
+    
     1. User runs the server with a dedicated rainbow table
+    
     2. Client connects to server
+    
     3. Client will input a path to a hash, anything else/invalid paths will not work and result in an error
+    
     4. Server will read path, convert it to a PathBuf, and then call the crack function on that hash using the dedicated rainbow table
+    
     5. Server will then return the output to the client terminal
 
     
