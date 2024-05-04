@@ -41,7 +41,9 @@
 **--num-links** <number_of_links> **defaults to 5**\
 **--algorithm** <hashing_algorithm> **defaults to md5** \
 **Supported Algorithms:** md5, sha256 
+
 NOTE THAT THE SERVER FUNCTIONS AS FOLLOWS:
+Client provides a hash path and offloads cracking responsibilities to server, server returns results to client.
     1. User runs the server with a dedicated rainbow table
     2. Client connects to server
     3. Client will input a path to a hash, anything else/invalid paths will not work and result in an error
