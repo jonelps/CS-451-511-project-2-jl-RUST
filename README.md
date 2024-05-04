@@ -41,6 +41,12 @@
 **--num-links** <number_of_links> **defaults to 5**\
 **--algorithm** <hashing_algorithm> **defaults to md5** \
 **Supported Algorithms:** md5, sha256 
+NOTE THAT THE SERVER FUNCTIONS AS FOLLOWS:
+    1. User runs the server with a dedicated rainbow table
+    2. Client connects to server
+    3. Client will input a path to a hash, anything else/invalid paths will not work and result in an error
+    4. Server will read path, convert it to a PathBuf, and then call the crack function on that hash using the dedicated rainbow table
+    5. Server will then return the output to the client terminal
 
     
 ## Testing the Rainbow Tables
