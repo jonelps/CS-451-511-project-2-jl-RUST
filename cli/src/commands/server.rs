@@ -1,18 +1,22 @@
 use super::crack::get_hash_size;
 use super::crack::CrackOpts;
-use anyhow::Result;
-use clap::Args;
-use hashassin_core::{hash_crack, read_rainbow_table, HashAlgo};
-
+use anyhow::{anyhow, Result};
 use bytes::BytesMut;
+use clap::Args;
+use crossbeam_channel::{Receiver, Sender};
 use futures::SinkExt;
+use hashassin_core::{hash_crack, read_rainbow_table, HashAlgo};
 use std::io::Read;
 use std::{
+    cmp,
     fs::File,
     io::BufReader, // rmvd Read, BufRead, BufReader,
     net::IpAddr,
     num::NonZeroUsize,
     path::PathBuf,
+    sync::Arc,
+    sync::Mutex,
+    thread,
 };
 use tokio::{net::TcpListener, net::TcpStream};
 use tokio_stream::StreamExt;
@@ -48,15 +52,16 @@ pub(crate) struct Server {
 }
 
 impl Server {
-    pub async fn new(ip_address: IpAddr, port: u16) -> Self {
+    pub async fn new(ip_address: IpAddr, port: u16) -> Result<Self> {
         // create a listener
-        let listener = TcpListener::bind((ip_address, port)).await.unwrap();
-
-        Self { listener }
+        match TcpListener::bind((ip_address, port)).await {
+            Ok(listener) => Ok(Self { listener }),
+            Err(err) => Err(anyhow!("Error binding to socket: {}", err)),
+        }
     }
 
     /// this method starts accepting connections to the server
-    pub async fn listen(&self, so: ServerOpts) {
+    pub async fn listen(&self, so: ServerOpts) -> Result<()> {
         info!("listening on {:?}", self.listener.local_addr());
 
         //make a crackopts parameter thats needed to run crack
@@ -77,18 +82,20 @@ impl Server {
         };
 
         // accept connections!
-        //Do I want each connection to be a thread?
         loop {
-            let (stream, remote_addr) = self.listener.accept().await.unwrap();
-
-            // we want to wait for an incoming connection and then do something with it
-            info!("connection established from {remote_addr}");
-            let conn = Connection::new(stream).await;
-            //println!("we have a connection");
-            let coclone = co.clone();
-            tokio::task::spawn(async move {
-                handle_connection(conn, coclone).await;
-            });
+            match self.listener.accept().await {
+                Ok((stream, remote_addr)) => {
+                    // we want to wait for an incoming connection and then do something with it
+                    info!("connection established from {remote_addr}");
+                    let conn = Connection::new(stream).await;
+                    //println!("we have a connection");
+                    let coclone = co.clone();
+                    tokio::task::spawn(async move {
+                        handle_connection(conn, coclone).await;
+                    });
+                }
+                Err(err) => return Err(anyhow!("accepting connection: {}", err)),
+            }
         }
     }
 }
@@ -109,14 +116,19 @@ pub(crate) async fn server(opts: ServerOpts) -> Result<()> {
     //let my_env = std::env::var("MY_ENV")?;
     //warn!("my_env: {my_env}");
 
-    let server = Server::new(opts.host, opts.port).await;
-    info!("waiting for connection!");
-
-    server.listen(opts).await;
-    Ok(())
+    //let server = Server::new(opts.host, opts.port).await;
+    match Server::new(opts.host, opts.port).await {
+        Ok(server) => {
+            info!("waiting for connection!");
+            let _ = server.listen(opts).await;
+            Ok(())
+        }
+        Err(err) => Err(anyhow!("Error creating server: {}", err)),
+    }
 }
 
-/// Handles a connection: when someone connects, take their hashpath and have the server call crack on that
+/// Handles a connection: when someone connects, the new user will send a path to the hash that they want the server to call crack on
+/// The server will take input, turn it into a PathBuf, and call the crack function on that, the result gets returned to the user using the NewlineCodecs I created
 async fn handle_connection(connection: Connection, mut co: CrackOpts) {
     let mut framed = Framed::new(connection.stream, NewlineCodec::new());
 
@@ -126,72 +138,23 @@ async fn handle_connection(connection: Connection, mut co: CrackOpts) {
                 //turn string into a PathBuf
                 let hash_path: PathBuf = input.trim().into();
                 //println!("hashpath is {:?}", hash_path);
+                //println!("rainbow is {:?}", co.rainbow_table);
 
                 //update CrackOpts with user hash path
                 co.in_path = hash_path;
 
-                //read from hash file
-                let hash_file = File::open(co.in_path.clone());
-                match hash_file {
-                    Ok(hp) => {
-                        let mut reader = BufReader::new(hp);
-
-                        match get_hash_size(co.algorithm.clone()) {
-                            Ok(hash_size) => {
-                                //this will hang if input is not 16 byte hash maybe add something to output error
-                                let mut buffer = vec![0u8; hash_size];
-                                // returns true if the result is ok to make sure buffer is correct size
-                                while reader.read_exact(&mut buffer).is_ok() {
-                                    let tmp = hex::encode(buffer.clone());
-                                    info!("sending hash {tmp}");
-
-                                    match read_rainbow_table(co.rainbow_table.clone()) {
-                                        Ok(translated_rt) => {
-                                            let result = hash_crack(
-                                                buffer.clone(),
-                                                translated_rt,
-                                                co.algorithm.clone(),
-                                                co.num_links.into(),
-                                                co.password_length.clone(),
-                                            );
-                                            match result {
-                                                Ok(answer) => {
-                                                    //println!("answer is {answer}");
-                                                    //send answer back to client terminal
-                                                    let answer = format!("{:<1}", answer);
-                                                    //println!("formated answer is {answer}");
-                                                    let _ = framed.send(answer).await;
-                                                }
-                                                Err(err) => {
-                                                    let _ = framed
-                                                        .send("Error cracking password".to_string())
-                                                        .await;
-                                                    eprintln!("Error cracking password: {}", err)
-                                                }
-                                            }
-                                            //println!("result is {result}");
-                                        }
-                                        Err(err) => {
-                                            let _ = framed
-                                                .send("Error reading rainbow table".to_string())
-                                                .await;
-                                            eprintln!("Error reading rainbow table: {}", err);
-                                        }
-                                    }
-                                }
-                            }
-
-                            Err(err) => {
-                                let _ = framed.send("Error getting hash size".to_string()).await;
-                                eprintln!("Error getting hash size: {}", err);
-                            }
+                match crack_user_hash(co.clone()) {
+                    Ok(result_vec) => {
+                        //println!("have an answer");
+                        //println!("returned len is {}", result_vec.len());
+                        for item in &result_vec {
+                            //println!("item is {item}");
+                            let _ = framed.send(item.to_string()).await;
                         }
                     }
                     Err(err) => {
-                        let _ = framed
-                            .send("Error opening the inputted Hash_path file".to_string())
-                            .await;
-                        eprintln!("Error opening the inputted Hash_path file: {}", err);
+                        let _ = framed.send("Error cracking password".to_string()).await;
+                        eprintln!("Error cracking password: {}", err)
                     }
                 }
             }
@@ -203,6 +166,7 @@ async fn handle_connection(connection: Connection, mut co: CrackOpts) {
     }
 }
 
+#[derive(Clone)]
 pub struct NewlineCodec;
 
 impl NewlineCodec {
@@ -216,17 +180,18 @@ impl Decoder for NewlineCodec {
     type Error = std::io::Error;
 
     fn decode(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
-        // Search for the newline character in the buffer
-
         match buf.iter().position(|byte| *byte == b'\n') {
             Some(index) => {
                 //newline found
                 let line = buf.split_to(index + 1);
                 let line = &line[..line.len() - 1];
-                let line = std::str::from_utf8(line).unwrap();
-                return Ok(Some(line.to_string()));
+
+                match std::str::from_utf8(line) {
+                    Ok(line) => Ok(Some(line.to_string())),
+                    Err(err) => Err(std::io::Error::new(std::io::ErrorKind::InvalidData, err)),
+                }
             }
-            None => return Ok(None),
+            None => Ok(None),
         }
     }
 
@@ -238,8 +203,10 @@ impl Decoder for NewlineCodec {
                     Ok(None)
                 } else {
                     let line = buf.split_to(buf.len());
-                    let line = String::from_utf8((&line).to_vec()).unwrap();
-                    Ok(Some(line.to_string()))
+                    match String::from_utf8((line).to_vec()) {
+                        Ok(line) => Ok(Some(line.to_string())),
+                        Err(err) => Err(std::io::Error::new(std::io::ErrorKind::InvalidData, err)),
+                    }
                 }
             }
         }
@@ -255,4 +222,101 @@ impl Encoder<String> for NewlineCodec {
         buf.extend_from_slice(&([b'\n'])); // Append newline character
         Ok(())
     }
+}
+
+///A modified version of the crack function from crack.rs that instead of printing the results to either stdout or out_path,
+/// will return them in a vector that the handle_connection function can use to send the clients answers
+/// This is where the threading is implemented for the server
+fn crack_user_hash(opts: CrackOpts) -> Result<Vec<String>> {
+    let input_file = File::open(opts.in_path)?;
+    let mut reader = BufReader::new(input_file);
+
+    //sets up the channels for sending lines to worker threads and for recieving hashed lines
+    let (tx_line, rx_line): (Sender<Vec<u8>>, Receiver<Vec<u8>>) = crossbeam_channel::unbounded();
+    let (tx_results, rx_results) = std::sync::mpsc::channel();
+
+    let mut threads = vec![];
+    let algo = opts.algorithm;
+    //info!("Using the {algo:?} hashing algorithm");
+
+    let max_threads = std::usize::MAX;
+    let num_threads = cmp::min(opts.threads.get(), max_threads);
+    //make sure user cant select 0 threads
+    let num_threads = cmp::max(num_threads, 1);
+    //println!("number of threads = {num_threads} and max threads = {max_threads}");
+    info!("number of threads being used = {num_threads} and max threads allowed = {max_threads}");
+    let hash_size = get_hash_size(algo.clone());
+
+    // this should make the rainbow table vector thread safe
+    let rainbow_table = read_rainbow_table(opts.rainbow_table)?;
+    // spawn hashing worker threads that recieve passwords through crossbeam channel then call hash_passwords on them to hash each password using selected algorithm
+    // number of threads is the number of threads used to crack each hash
+    // this way you can give each chain a thread or close to that and walk each chain
+    for _ in 0..num_threads {
+        let rx_line = rx_line.clone();
+        let tx_results = tx_results.clone();
+        let algo_clone = algo.clone();
+        //might need this atomic reference for threads to access rainbow table
+        let rainbow_table = Arc::clone(&rainbow_table);
+        //let num_links = opts.num_links;
+        let password_length = opts.password_length;
+        let thread = thread::spawn(move || -> Result<()> {
+            while let Ok(hash_to_crack) = rx_line.recv() {
+                let results = hash_crack(
+                    hash_to_crack.clone(),
+                    rainbow_table.clone(),
+                    algo_clone.clone(),
+                    opts.num_links.into(),
+                    password_length,
+                )?;
+                info!("Result of hash_crack: {}", results.clone());
+                tx_results.send(results)?;
+            }
+            Ok(())
+        });
+        threads.push(thread);
+    }
+    //this will hang if input is not 16 byte hash maybe add something to output error
+    let mut buffer = vec![0u8; hash_size?];
+    // returns true if the result is ok to make sure buffer is correct size
+    while reader.read_exact(&mut buffer).is_ok() {
+        tx_line.send(buffer.clone())?;
+        let tmp = hex::encode(buffer.clone());
+        info!("sending hash {tmp}");
+    }
+
+    let answer_vec = Arc::new(Mutex::new(Vec::new()));
+
+    let cloned_av = Arc::clone(&answer_vec);
+    let print_thread = thread::spawn(move || -> Result<()> {
+        info!("appending to result vector");
+        while let Ok(result) = rx_results.recv() {
+            //put into vector that holds answers for return to client
+            //println!("sending: {result}");
+            let mut vec = match cloned_av.lock() {
+                Ok(guard) => guard,
+                Err(err) => return Err(anyhow!("Error with print_thread in cracking: {}", err)),
+            };
+            vec.push(result);
+            //println!("len is {}", answer_vec.len());
+        }
+        Ok(())
+    });
+    threads.push(print_thread);
+
+    drop(tx_line);
+    drop(tx_results);
+
+    for thread in threads {
+        thread
+            .join()
+            .map_err(|_e| anyhow!("Failed to join thread"))??;
+    }
+    let result_vec = match answer_vec.lock() {
+        Ok(guard) => guard.clone(),
+        Err(err) => {
+            return Err(anyhow!("Failed to lock answer_vec: {}", err));
+        }
+    };
+    Ok(result_vec)
 }

@@ -302,7 +302,7 @@ pub fn hash_crack(
     if !found {
         // Send a specific message if no password is found
         let results = format!("{}\tPassword not found\n", hex::encode(&hash_to_crack));
-        return Ok(results);
+        Ok(results)
     } else {
         panic!("should not be in this block means that it found the password but never returned it")
     }
