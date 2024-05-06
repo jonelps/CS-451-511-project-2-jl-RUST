@@ -5,7 +5,7 @@ use bytes::BytesMut;
 use clap::Args;
 use crossbeam_channel::{Receiver, Sender};
 use futures::SinkExt;
-use hashassin_core::{hash_crack, read_rainbow_table, HashAlgo};
+use hashassin_core::{hash_crack, read_rainbow_table, Frame, HashAlgo};
 use std::io::Read;
 use std::{
     cmp,
@@ -135,26 +135,64 @@ async fn handle_connection(connection: Connection, mut co: CrackOpts) {
     while let Some(msg) = framed.next().await {
         match msg {
             Ok(input) => {
-                //turn string into a PathBuf
-                let hash_path: PathBuf = input.trim().into();
-                //println!("hashpath is {:?}", hash_path);
-                //println!("rainbow is {:?}", co.rainbow_table);
-
-                //update CrackOpts with user hash path
-                co.in_path = hash_path;
-
-                match crack_user_hash(co.clone()) {
-                    Ok(result_vec) => {
-                        //println!("have an answer");
-                        //println!("returned len is {}", result_vec.len());
-                        for item in &result_vec {
-                            //println!("item is {item}");
-                            let _ = framed.send(item.to_string()).await;
+                match input {
+                    Frame::Hash(val) => {
+                        //let rt = read_rainbow_table(co.rainbow_table);
+                        match read_rainbow_table(co.rainbow_table.clone()) {
+                            Ok(rt) => {
+                                let answer = hash_crack(
+                                    val.as_bytes().to_vec(),
+                                    rt,
+                                    co.algorithm.clone(),
+                                    co.num_links.into(),
+                                    co.password_length,
+                                );
+                                match answer {
+                                    Ok(result) => {
+                                        let _ = framed.send(result.to_string()).await;
+                                    }
+                                    Err(err) => {
+                                        let _ =
+                                            framed.send("Error cracking hash".to_string()).await;
+                                        eprintln!("Error cracking hash: {}", err)
+                                    }
+                                }
+                            }
+                            Err(err) => {
+                                let _ = framed
+                                    .send("Error converting rainbow table".to_string())
+                                    .await;
+                                eprintln!("Error converting rainbow table: {}", err)
+                            }
                         }
                     }
-                    Err(err) => {
-                        let _ = framed.send("Error cracking password".to_string()).await;
-                        eprintln!("Error cracking password: {}", err)
+                    Frame::HashPath(val) => {
+                        //turn string into a PathBuf
+                        let hash_path: PathBuf = val.trim().into();
+                        //println!("hashpath is {:?}", hash_path);
+                        //println!("rainbow is {:?}", co.rainbow_table);
+
+                        //update CrackOpts with user hash path
+                        co.in_path = hash_path;
+
+                        match crack_user_hash(co.clone()) {
+                            Ok(result_vec) => {
+                                //println!("have an answer");
+                                //println!("returned len is {}", result_vec.len());
+                                for item in &result_vec {
+                                    //println!("item is {item}");
+                                    let _ = framed.send(item.to_string()).await;
+                                }
+                            }
+                            Err(err) => {
+                                let _ = framed.send("Error cracking password".to_string()).await;
+                                eprintln!("Error cracking password: {}", err)
+                            }
+                        }
+                    }
+                    Frame::Misc(_val) => {
+                        let _ = framed.send("Client didn't submit a valid prompt type. Use either \"CRACK *hash*\" or \"CRACK PATH *path to hash file*\"".to_string()).await;
+                        println!("Client didn't submit a valid prompt type. Use either \"CRACK *hash*\" or \"CRACK PATH *path to hash file*\"");
                     }
                 }
             }
@@ -176,7 +214,7 @@ impl NewlineCodec {
 }
 
 impl Decoder for NewlineCodec {
-    type Item = String;
+    type Item = Frame;
     type Error = std::io::Error;
 
     fn decode(&mut self, buf: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
@@ -187,7 +225,17 @@ impl Decoder for NewlineCodec {
                 let line = &line[..line.len() - 1];
 
                 match std::str::from_utf8(line) {
-                    Ok(line) => Ok(Some(line.to_string())),
+                    Ok(line) => {
+                        if let Some(stripped) = line.strip_prefix("CRACK ") {
+                            let line = stripped;
+                            Ok(Some(Frame::Hash(line.to_string())))
+                        } else if let Some(stripped) = line.strip_prefix("CRACK_PATH ") {
+                            let line = stripped;
+                            Ok(Some(Frame::HashPath(line.to_string())))
+                        } else {
+                            Ok(Some(Frame::Misc(line.to_string())))
+                        }
+                    }
                     Err(err) => Err(std::io::Error::new(std::io::ErrorKind::InvalidData, err)),
                 }
             }
@@ -204,7 +252,20 @@ impl Decoder for NewlineCodec {
                 } else {
                     let line = buf.split_to(buf.len());
                     match String::from_utf8((line).to_vec()) {
-                        Ok(line) => Ok(Some(line.to_string())),
+                        Ok(line) => {
+                            if let Some(stripped) = line.strip_prefix("CRACK ") {
+                                let line = stripped;
+                                //let line = format!("c {}", line);
+                                Ok(Some(Frame::Hash(line.to_string())))
+                            } else if let Some(stripped) = line.strip_prefix("CRACK ") {
+                                let line = stripped;
+                                //let line = format!("p {}", line);
+                                Ok(Some(Frame::HashPath(line.to_string())))
+                            } else {
+                                //let line = format!("m {}", line);
+                                Ok(Some(Frame::Misc(line.to_string())))
+                            }
+                        }
                         Err(err) => Err(std::io::Error::new(std::io::ErrorKind::InvalidData, err)),
                     }
                 }
