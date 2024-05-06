@@ -191,7 +191,7 @@ async fn handle_connection(connection: Connection, mut co: CrackOpts) {
                         }
                     }
                     Frame::Misc(_val) => {
-                        let _ = framed.send("Client didn't submit a valid prompt type. Use either \"CRACK *hash*\" or \"CRACK PATH *path to hash file*\"".to_string()).await;
+                        let _ = framed.send("Client didn't submit a valid prompt type. Use either \"CRACK *hash*\" or \"CRACK_PATH *path to hash file*\"".to_string()).await;
                         println!("Client didn't submit a valid prompt type. Use either \"CRACK *hash*\" or \"CRACK PATH *path to hash file*\"");
                     }
                 }
