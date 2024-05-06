@@ -43,15 +43,15 @@
 **Supported Algorithms:** md5, sha256 
 
 NOTE THAT THE SERVER FUNCTIONS AS FOLLOWS:
-Client provides a hash path and offloads cracking responsibilities to server, server returns results to client.
+Client provides a hash or path to a hash file and offloads cracking responsibilities to server, server returns results to client.
     
     1. User runs the server with a dedicated rainbow table
     
     2. Client connects to server
     
-    3. Client will input a path to a hash, anything else/invalid paths will not work and result in an error
+    3. Client will input "CRACK *hash*" or "CRACK_PATH *hash*", anything else will prompt a message telling the user what the accepted formats are. Invalid paths will not work and result in an error.
     
-    4. Server will read path, convert it to a PathBuf, and then call the crack function on that hash using the dedicated rainbow table
+    4. Server will read the hash/path, then take the appropriate action. For hash, it will try to crack it with the dedicated rainbow table. For a path to hash file it will take the input, convert it to a PathBuf, and then read from the file and call the crack function on the hashes using the dedicated rainbow table.
     
     5. Server will then return the output to the client terminal
 

@@ -313,3 +313,27 @@ pub enum Frame {
     HashPath(String),
     Misc(String),
 }
+
+pub fn hex_to_bytes(hex_string: &str) -> Option<Vec<u8>> {
+    // Check if the string length is even
+    //println!("len is: {}", hex_string.len());
+    if hex_string.len() % 2 != 0 {
+        //println!("odd hex");
+        return None; // Invalid hex string
+    }
+
+    let mut bytes = Vec::new();
+
+    // Iterate over pairs of characters in the hex string
+    for i in (0..hex_string.len()).step_by(2) {
+        let hex_pair = &hex_string[i..i + 2];
+        // Parse the hexadecimal pair into a u8
+        if let Ok(byte) = u8::from_str_radix(hex_pair, 16) {
+            bytes.push(byte);
+        } else {
+            return None; // Invalid hex string
+        }
+    }
+
+    Some(bytes)
+}

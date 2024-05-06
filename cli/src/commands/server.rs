@@ -5,7 +5,7 @@ use bytes::BytesMut;
 use clap::Args;
 use crossbeam_channel::{Receiver, Sender};
 use futures::SinkExt;
-use hashassin_core::{hash_crack, read_rainbow_table, Frame, HashAlgo};
+use hashassin_core::{hash_crack, hex_to_bytes, read_rainbow_table, Frame, HashAlgo};
 use std::io::Read;
 use std::{
     cmp,
@@ -128,44 +128,69 @@ pub(crate) async fn server(opts: ServerOpts) -> Result<()> {
 }
 
 /// Handles a connection: when someone connects, the new user will send a path to the hash that they want the server to call crack on
-/// The server will take input, turn it into a PathBuf, and call the crack function on that, the result gets returned to the user using the NewlineCodecs I created
+/// The server will take input, match it to correct type
+/// if passed hash as hex, convert it to bytes and crack it, return answer to client
+/// if passed path to hash, turn it into a PathBuf, and call the crack function on that, the result gets returned to the user using the NewlineCodecs I created
+/// everything else prompts a message to user telling them what format to use
 async fn handle_connection(connection: Connection, mut co: CrackOpts) {
     let mut framed = Framed::new(connection.stream, NewlineCodec::new());
+    let _ = framed.send("Valid input types:\nUse either \"CRACK *hash as hex*\" or \"CRACK_PATH *path*\" to hash file".to_string()).await;
 
     while let Some(msg) = framed.next().await {
         match msg {
             Ok(input) => {
                 match input {
+                    //user passed a hash as hex
                     Frame::Hash(val) => {
                         //let rt = read_rainbow_table(co.rainbow_table);
-                        match read_rainbow_table(co.rainbow_table.clone()) {
-                            Ok(rt) => {
-                                let answer = hash_crack(
-                                    val.as_bytes().to_vec(),
-                                    rt,
-                                    co.algorithm.clone(),
-                                    co.num_links.into(),
-                                    co.password_length,
-                                );
-                                match answer {
-                                    Ok(result) => {
-                                        let _ = framed.send(result.to_string()).await;
-                                    }
-                                    Err(err) => {
-                                        let _ =
-                                            framed.send("Error cracking hash".to_string()).await;
-                                        eprintln!("Error cracking hash: {}", err)
+                        //println!("TRYING this:{val}");
+                        //pop end of line char
+                        let mut tmp = val.clone();
+                        tmp.pop();
+
+                        //conver to byte vec
+                        let byte_vec = hex_to_bytes(&tmp);
+                        if byte_vec.is_none() {
+                            let _ = framed.send("Error converting hex to bytes, make sure the hex has an even number of chars".to_string()).await;
+                            eprintln!("Error converting hex to bytes, make sure the hex has an even number of chars");
+                        }
+                        //crack the hex
+                        else if let Some(bv) = byte_vec {
+                            match read_rainbow_table(co.rainbow_table.clone()) {
+                                Ok(rt) => {
+                                    let answer = hash_crack(
+                                        bv,
+                                        rt,
+                                        co.algorithm.clone(),
+                                        co.num_links.into(),
+                                        co.password_length,
+                                    );
+                                    match answer {
+                                        Ok(result) => {
+                                            let _ = framed.send(result.to_string()).await;
+                                        }
+                                        Err(err) => {
+                                            let _ = framed
+                                                .send("Error cracking hash".to_string())
+                                                .await;
+                                            let x = err.to_string();
+                                            let _ = framed.send(x).await;
+                                            eprintln!("Error cracking hash: {}", err)
+                                        }
                                     }
                                 }
-                            }
-                            Err(err) => {
-                                let _ = framed
-                                    .send("Error converting rainbow table".to_string())
-                                    .await;
-                                eprintln!("Error converting rainbow table: {}", err)
+                                Err(err) => {
+                                    let _ = framed
+                                        .send("Error converting rainbow table".to_string())
+                                        .await;
+                                    let x = err.to_string();
+                                    let _ = framed.send(x).await;
+                                    eprintln!("Error converting rainbow table: {}", err)
+                                }
                             }
                         }
                     }
+                    //user passed path to hex file
                     Frame::HashPath(val) => {
                         //turn string into a PathBuf
                         let hash_path: PathBuf = val.trim().into();
@@ -177,7 +202,6 @@ async fn handle_connection(connection: Connection, mut co: CrackOpts) {
 
                         match crack_user_hash(co.clone()) {
                             Ok(result_vec) => {
-                                //println!("have an answer");
                                 //println!("returned len is {}", result_vec.len());
                                 for item in &result_vec {
                                     //println!("item is {item}");
@@ -186,13 +210,15 @@ async fn handle_connection(connection: Connection, mut co: CrackOpts) {
                             }
                             Err(err) => {
                                 let _ = framed.send("Error cracking password".to_string()).await;
+                                let x = err.to_string();
+                                let _ = framed.send(x).await;
                                 eprintln!("Error cracking password: {}", err)
                             }
                         }
                     }
                     Frame::Misc(_val) => {
-                        let _ = framed.send("Client didn't submit a valid prompt type. Use either \"CRACK *hash*\" or \"CRACK_PATH *path to hash file*\"".to_string()).await;
-                        println!("Client didn't submit a valid prompt type. Use either \"CRACK *hash*\" or \"CRACK_PATH *path to hash file*\"");
+                        let _ = framed.send("Client didn't submit a valid prompt type. Use either \"CRACK *hash as hex*\" or \"CRACK_PATH *path*\" to hash file".to_string()).await;
+                        println!("Client didn't submit a valid prompt type. Use either \"CRACK *hash as hex*\" or \"CRACK_PATH *path*\" to hash file");
                     }
                 }
             }
