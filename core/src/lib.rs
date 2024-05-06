@@ -307,3 +307,9 @@ pub fn hash_crack(
         panic!("should not be in this block means that it found the password but never returned it")
     }
 }
+
+pub enum Frame {
+    Hash(String),
+    HashPath(String),
+    Misc(String),
+}
