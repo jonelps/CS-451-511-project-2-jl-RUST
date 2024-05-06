@@ -231,6 +231,7 @@ impl Decoder for NewlineCodec {
                             Ok(Some(Frame::Hash(line.to_string())))
                         } else if let Some(stripped) = line.strip_prefix("CRACK_PATH ") {
                             let line = stripped;
+                            //println!("line is {line}");
                             Ok(Some(Frame::HashPath(line.to_string())))
                         } else {
                             Ok(Some(Frame::Misc(line.to_string())))
@@ -257,8 +258,9 @@ impl Decoder for NewlineCodec {
                                 let line = stripped;
                                 //let line = format!("c {}", line);
                                 Ok(Some(Frame::Hash(line.to_string())))
-                            } else if let Some(stripped) = line.strip_prefix("CRACK ") {
+                            } else if let Some(stripped) = line.strip_prefix("CRACK_PATH ") {
                                 let line = stripped;
+                                //println!("line is {line}");
                                 //let line = format!("p {}", line);
                                 Ok(Some(Frame::HashPath(line.to_string())))
                             } else {
