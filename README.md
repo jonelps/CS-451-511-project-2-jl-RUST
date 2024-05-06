@@ -260,3 +260,8 @@ Client provides a hash path and offloads cracking responsibilities to server, se
     tracing-subscriber = "0.3.18"
     dotenvy = "0.15.7"
     crossbeam-channel = "0.5.12"
+    tokio = { version = "1", features=["full"] }
+    tokio-util = { version = "0.7.10", features = ["full"] }
+    tokio-stream = { version = "0.1.15", features = ["full"] }
+    bytes = "1.6.0"
+    futures = "0.3"
