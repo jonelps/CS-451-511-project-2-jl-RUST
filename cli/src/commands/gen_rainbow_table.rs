@@ -120,6 +120,8 @@ pub(crate) fn gen_rainbow_table(opts: GenRainbowOpts) -> Result<()> {
                     if test_file.is_some() && round != total_links - 1 {
                         let hashed_intermediate =
                             hash_password(algo.clone(), &current_pass.clone())?;
+                        //generate some intermediate hashes
+                        //println!("{:?}", hex::encode(hashed_intermediate.clone()));
                         tx_intermediate.send(hashed_intermediate)?;
                         //tx_intermediate.send(current_pass.clone())?;
                     }
